@@ -93,7 +93,7 @@ function eyebrow() {
   return 'TAKE IT ONE QUESTION AT A TIME';
 }
 
-const HINTS = { numeric: 'Type your answer', boolean: '1 for Yes · 2 for No', choice: 'Number keys select options', multi: 'Number keys select options · Enter to check' };
+const HINTS = { numeric: 'Type your answer', boolean: '1 for Yes · 2 for No', choice: 'Number keys select options', multi: 'Number keys select options (0 for the tenth) · Enter to check' };
 
 function render() {
   const t = session;
@@ -140,7 +140,7 @@ function renderExercise() {
 function controls(type) {
   if (type === 'numeric') return '<input id="answer" class="number-answer" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Your answer" aria-label="Your answer"><button class="primary submit-answer" type="submit">Check <kbd>Enter</kbd></button>';
   if (type === 'boolean') return '<button type="button" class="answer-button" data-answer="true">Yes <kbd>1</kbd></button><button type="button" class="answer-button" data-answer="false">No <kbd>2</kbd></button>';
-  return `<div class="options ${type === 'multi' ? 'multi' : ''}">${session.q.options.map((v, i) => `<button type="button" class="answer-button" data-option="${i}" ${type === 'multi' ? 'aria-pressed="false"' : ''}>${v}${i < 9 ? ` <kbd>${i + 1}</kbd>` : ''}</button>`).join('')}</div>`;
+  return `<div class="options ${type === 'multi' ? 'multi' : ''}">${session.q.options.map((v, i) => `<button type="button" class="answer-button" data-option="${i}" ${type === 'multi' ? 'aria-pressed="false"' : ''}>${v}${i < 10 ? ` <kbd>${(i + 1) % 10}</kbd>` : ''}</button>`).join('')}</div>`;
 }
 
 function focusAnswer() {
@@ -156,15 +156,44 @@ function choose(index) {
     submit(value);
     return;
   }
-  t.selected = t.selected.includes(value) ? t.selected.filter(v => v !== value) : [...t.selected, value];
-  $(`[data-option="${index}"]`).setAttribute('aria-pressed', String(t.selected.includes(value)));
+  const button = $(`[data-option="${index}"]`);
+  const picked = !t.selected.includes(value);
+  t.selected = picked ? [...t.selected, value] : t.selected.filter(v => v !== value);
+  button.setAttribute('aria-pressed', String(picked));
+  button.classList.remove('is-right', 'is-wrong', 'is-missed');
+  // Instant feedback: a right pick turns green, a wrong one gets a red outline.
+  if (picked && !t.q.answer.includes(value)) {
+    button.classList.add('is-wrong');
+    tick();
+    if (t.record) t.record.retries++;
+    else record({ answered: true });
+    feedback(`${value} is not a factor. Click it again to remove it.`, 'error');
+  } else {
+    if (picked) button.classList.add('is-right');
+    feedback('', '');
+  }
   // A complete, correct selection needs no confirmation.
   if (isCorrect(t.q, t.selected)) submit(t.selected);
 }
 
-// Enter with nothing selected is ignored: it is usually a stray press after the previous question.
+// Check: a complete, correct selection is accepted as soon as it is made, so this is the
+// "I think I have them all" button. Anything missed is shown in red.
 function submitSelection() {
-  if (session?.selected.length) submit(session.selected);
+  const t = session;
+  if (!t || t.revealed || !t.selected.length) return;
+  if (t.selected.some(v => !t.q.answer.includes(v))) {
+    feedback('Remove the red choices first.', 'error');
+    return;
+  }
+  tick();
+  const missed = t.q.answer.filter(v => !t.selected.includes(v));
+  record({ answered: true });
+  t.revealed = true;
+  document.querySelectorAll('[data-option]').forEach(el => {
+    if (missed.includes(t.q.options[Number(el.dataset.option)])) el.classList.add('is-missed');
+  });
+  feedback(`Missed: ${missed.join(', ')}`, 'error');
+  addContinue();
 }
 
 const expectedAnswer = () => (session.q.steps ? session.q.steps[session.step].answer : session.q.answer);
@@ -260,6 +289,10 @@ function reveal(timedOut = false) {
   session.record.revealed = true;
   session.revealed = true;
   feedback(`${timedOut ? 'Time is up. ' : ''}Answer: ${answerText(session.q)}`, 'error');
+  addContinue();
+}
+
+function addContinue() {
   const next = document.createElement('button');
   next.className = 'primary';
   next.type = 'button';
@@ -389,12 +422,13 @@ window.addEventListener('keydown', e => {
   } else if (type === 'boolean' && ['1', '2'].includes(key)) {
     e.preventDefault();
     submit(key === '1');
-  } else if (['choice', 'multi'].includes(type) && /^[1-9]$/.test(key)) {
+  } else if (['choice', 'multi'].includes(type) && /^[0-9]$/.test(key)) {
     e.preventDefault();
-    choose(Number(key) - 1);
+    choose((Number(key) + 9) % 10);
   } else if (key === 'enter' && type === 'multi' && (e.target.closest('#answer-form') || e.target === document.body)) {
     e.preventDefault();
-    submitSelection();
+    if (t.revealed) completeQuestion();
+    else submitSelection();
   }
 });
 
