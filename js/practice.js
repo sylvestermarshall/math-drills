@@ -1,7 +1,7 @@
 // The practice session: scheduling, answering, timing and saving.
 import { getSkill } from './skills.js';
 import { buildFacts, factFromId } from './facts.js';
-import { buildQuestion, canBeFalse, isCorrect, answerText } from './generators.js';
+import { buildQuestion, freshNumberQuestion, canBeFalse, isCorrect, answerText } from './generators.js';
 import { createScheduler, createTruthPlanner } from './scheduler.js';
 import { applyAttempt, factIdOfSavedQuestion } from './stats.js';
 import { data, save } from './storage.js';
@@ -11,19 +11,29 @@ let session = null;
 
 export const sessionActive = () => Boolean(session);
 
-// `questions` replays saved questions (review); otherwise facts come from the selection.
-export function startSession({ skill, settings, selection, questions, onceThrough, onFinish }) {
-  const facts = questions ? null : buildFacts(selection);
-  const scheduler = questions
-    ? createScheduler({ items: questions, order: onceThrough ? 'sequential' : selection.order, rounds: onceThrough ? 1 : selection.rounds, idOf: q => q.key })
-    : createScheduler({
-      items: facts,
+// `source` says where questions come from: facts (a selection) or numbers (a local configuration).
+// `questions` replays saved questions instead (review).
+export function startSession({ skill, settings, source, questions, onceThrough, onFinish }) {
+  const recognition = getSkill(skill).kind === 'recognition' && skill !== 'all-factors';
+  let scheduler;
+  if (questions) {
+    const selection = source.selection;
+    scheduler = createScheduler({ items: questions, order: onceThrough ? 'sequential' : (selection?.order ?? 'shuffled'), rounds: onceThrough ? 1 : (selection?.rounds ?? 1), idOf: q => q.key });
+  } else if (source.kind === 'numbers') {
+    // No fixed set of facts: one slot per question, so Yes/No answers are still balanced.
+    const slots = Array.from({ length: source.config.count || 10 }, (_, i) => ({ id: `n${i}` }));
+    scheduler = createScheduler({ items: slots, order: 'sequential', rounds: source.config.count ? 1 : 0, planRound: recognition ? createTruthPlanner() : undefined });
+  } else {
+    const { selection } = source;
+    scheduler = createScheduler({
+      items: buildFacts(selection),
       order: selection.order,
       rounds: selection.rounds,
       planRound: getSkill(skill).kind === 'recognition' ? createTruthPlanner(canBeFalse(skill)) : undefined
     });
+  }
   session = {
-    skill, settings, selection, scheduler, onFinish, review: Boolean(questions),
+    skill, settings, source, scheduler, onFinish, review: Boolean(questions), recent: [],
     records: [], correct: 0, incorrect: 0, streak: 0, best: 0, elapsed: 0, qElapsed: 0,
     lastTick: performance.now(), paused: false, revealed: false, record: null, selected: [], step: 0
   };
@@ -42,10 +52,17 @@ function nextQuestion() {
   Object.assign(t, { entry, revealed: false, record: null, selected: [], qElapsed: 0, step: 0 });
   if (entry.extra) t.q = structuredClone(entry.question);
   else if (t.review) t.q = structuredClone(entry.item);
+  else if (t.source.kind === 'numbers') t.q = numberQuestion(t, entry.truth);
   else t.q = buildQuestion(t.skill, entry.item, t.settings, entry.truth);
   render();
   // Timing starts once the question is on screen and can be answered.
   t.lastTick = performance.now();
+}
+
+function numberQuestion(t, truth) {
+  const q = freshNumberQuestion(t.skill, t.source.config, t.settings, truth, t.recent);
+  t.recent = [...t.recent.slice(-9), q.key];
+  return q;
 }
 
 // What the current step asks for: 'numeric', 'boolean', 'choice' or 'multi'.
@@ -61,8 +78,9 @@ const currentPrompt = () => session.q.steps?.[session.step].prompt ?? session.q.
 
 function progressText() {
   const { scheduler, entry } = session;
-  const rounds = session.review ? 0 : session.selection.rounds;
   if (entry.extra) return 'Repeating a missed question';
+  if (session.review || session.source.kind === 'numbers') return `${entry.position}${scheduler.total ? ` / ${scheduler.total}` : ' · Unlimited'}`;
+  const rounds = session.source.selection.rounds;
   const round = rounds ? `Round ${entry.round} of ${rounds}` : `Round ${entry.round}`;
   return `${round} · ${entry.position}${scheduler.total ? ` / ${scheduler.total}` : ''}`;
 }
@@ -303,7 +321,9 @@ function saveResult(t) {
     duration: Math.round(t.elapsed),
     best: t.best,
     settings: t.settings,
-    selection: t.selection
+    source: t.source,
+    // Kept for older versions of the app, which only know about a selection of facts.
+    selection: t.source.kind === 'facts' ? t.source.selection : undefined
   };
   if (t.records.length) {
     data.sessions.push(result);

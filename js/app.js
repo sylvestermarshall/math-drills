@@ -1,11 +1,12 @@
 // Navigation and the pages around practice.
 import { skills, getSkill, formats, formatChoices, settingsFor, validateSettings, DURATIONS } from './skills.js';
-import { validateSelection, describeSelection } from './facts.js';
+import { resolveSource, sourceError, sourceKind, sourceLines, sourceSummary, defaultLocal, normaliseLocal } from './config.js';
 import { answerText } from './generators.js';
 import { sessionTotals, sessionMissed } from './stats.js';
 import { data, save, aggregate, selectionFor, storageAvailable } from './storage.js';
 import { app, $, $$, esc, time, seconds, option, heading, statsMarkup } from './ui.js';
-import { selectionPanelMarkup, bindSelectionPanel } from './views/selectionPanel.js';
+import { selectionPanelMarkup, bindSelectionPanel, editorMarkup, bindEditor } from './views/selectionPanel.js';
+import { numberEditorMarkup, bindNumberEditor } from './views/numberEditor.js';
 import { performance as factPerformance, factDetail } from './views/performance.js';
 import { startSession, finishSession, sessionActive } from './practice.js';
 
@@ -21,20 +22,23 @@ $('#theme').onclick = () => {
 
 const missedFor = id => data.incorrect[id] || [];
 
+// The active source of questions for an exercise: the global facts, or its own local settings.
+const activeSource = (skill, settings = settingsFor(skill, data.settings[skill.id])) => resolveSource(skill, settings, data.settings[skill.id], selectionFor(TOPIC));
+
 // Returns an error message, or '' once the session has started.
-function start(id, { settings, selection, questions } = {}) {
+function start(id, { settings, source, questions } = {}) {
   const skill = getSkill(id);
   const chosen = settings || settingsFor(skill, data.settings[id]);
-  const facts = selection || selectionFor(TOPIC);
+  const resolved = source ? { ...source, error: sourceError(source) } : activeSource(skill, chosen);
   const review = questions || (chosen.review && missedFor(id).length ? missedFor(id) : null);
-  const error = validateSettings(skill, chosen) || (review ? '' : validateSelection(facts));
+  const error = validateSettings(skill, chosen) || (review ? '' : resolved.error);
   if (error) return error;
   data.lastSkill = id;
   save();
   startSession({
     skill: id,
     settings: { ...chosen },
-    selection: facts,
+    source: resolved,
     questions: review,
     onceThrough: Boolean(questions),
     onFinish: (result, navigate) => {
@@ -49,11 +53,10 @@ function start(id, { settings, selection, questions } = {}) {
 
 function home() {
   const last = getSkill(data.lastSkill) || skills[0];
-  const selection = selectionFor(TOPIC);
-  const invalid = validateSelection(selection);
+  const source = activeSource(last);
   app.innerHTML = `${heading('YOUR DAILY PRACTICE', 'Small drills.<br>Lasting fluency.', 'One skill at a time. Find your rhythm, sharpen your instincts, and keep going.')}
     <section class="hero-card"><div><span class="eyebrow">PICK UP YOUR PRACTICE</span><h2>${last.name}</h2><p>${last.description}</p>
-      <p class="muted">${invalid ? 'Choose your facts before practising.' : describeSelection(selection).short}</p>
+      <p class="muted">${source.error ? 'Choose your facts before practising.' : sourceSummary(source)}</p>
       <div class="actions"><button class="primary" id="quick">Start practising</button><a class="button" href="#skills">Choose facts</a></div>
     </div><div class="hero-equation" aria-hidden="true">${esc(last.example)}</div></section>
     ${statsMarkup(aggregate())}
@@ -73,17 +76,26 @@ function skillList() {
       const stats = aggregate(s.id);
       const settings = settingsFor(s, data.settings[s.id]);
       const reviewing = settings.review && missedFor(s.id).length;
-      return `<article class="skill-card">
+      return `<article class="skill-card" data-card="${s.id}">
         <div class="card-top"><span class="skill-icon">${s.icon}</span><span>${stats.attempts ? `${stats.accuracy}% accuracy` : 'Ready to practise'}</span></div>
         <h2>${s.name}</h2><p>${s.description}</p>
+        <p class="scope-line"></p>
         <div class="example">${esc(s.example)}</div>
         ${reviewing ? `<small>Set to review ${missedFor(s.id).length} missed questions</small>` : ''}
         <div class="card-actions"><button class="primary" data-start="${s.id}" data-reviewing="${reviewing ? 1 : ''}">Start practice</button><a class="button" href="#settings/${s.id}" aria-label="${s.name} settings">Settings</a></div>
       </article>`;
     }).join('')}</div>`;
+  // Each card follows the global selection or its own settings, so it refreshes when either changes.
+  const refreshCards = () => skills.forEach(skill => {
+    const source = activeSource(skill);
+    const card = $(`[data-card="${skill.id}"]`);
+    const button = card.querySelector('[data-start]');
+    card.querySelector('.scope-line').innerHTML = `<span class="badge badge-${source.scope}">${source.scope === 'global' ? 'Global' : 'Custom'}</span> <span>${esc(source.error ? (source.scope === 'global' ? 'Choose your facts above' : 'Settings incomplete') : sourceSummary(source))}</span>`;
+    // Review sessions use saved questions, so they do not need a valid source.
+    button.disabled = Boolean(source.error) && !button.dataset.reviewing;
+  });
   $$('[data-start]').forEach(button => (button.onclick = () => start(button.dataset.start)));
-  // Review sessions use saved questions, so they do not need a valid selection.
-  bindSelectionPanel(TOPIC, error => $$('[data-start]').forEach(button => (button.disabled = Boolean(error) && !button.dataset.reviewing)));
+  bindSelectionPanel(TOPIC, refreshCards);
 }
 
 function settingsPage(id) {
@@ -94,19 +106,30 @@ function settingsPage(id) {
   }
   const s = settingsFor(skill, data.settings[id]);
   const missed = missedFor(id).length;
-  const selection = selectionFor(TOPIC);
-  const invalid = validateSelection(selection);
+  const saveLocal = changes => {
+    const current = normaliseLocal(id, data.settings[id]?.local) ?? defaultLocal(id, selectionFor(TOPIC));
+    data.settings[id] = { ...data.settings[id], local: { ...current, ...changes } };
+    save();
+  };
+  const getLocal = () => normaliseLocal(id, data.settings[id]?.local) ?? defaultLocal(id, selectionFor(TOPIC));
   app.innerHTML = `<a class="back" href="#skills">All foundational skills</a>
     ${heading('EXERCISE SETTINGS', skill.name, skill.description)}
-    <form id="settings-form" novalidate><div class="settings-layout">
+    <form id="settings-form" novalidate>
+      <section class="panel scope-panel">
+        <div class="scope-head">
+          <label class="check"><input name="useGlobal" type="checkbox" ${s.useGlobal ? 'checked' : ''}> <span><strong>Use global settings</strong><small>Practise the same facts as your other exercises.</small></span></label>
+          <span class="badge" id="scope-badge"></span>
+        </div>
+        <div id="scope-body"></div>
+      </section>
+      <div class="settings-layout">
       <section class="panel"><h2>Make it your practice.</h2><div class="form-grid">
         <label>Exercise format<select name="format">${formatChoices(skill).map(v => option(v, formats[v], s.format)).join('')}</select>
-          ${skill.id === 'rules' ? '<small>Rule steps apply to tables 2, 3, 4, 5, 8, 9, 10 and 11. Other tables stay Yes / No.</small>' : ''}</label>
+          ${skill.id === 'rules' ? '<small>Rule steps apply to divisors 2, 3, 4, 5, 8, 9, 10 and 11. Others stay Yes / No.</small>' : ''}</label>
         ${skill.option ? `<label>${skill.option.label}<select name="${skill.option.key}">${Object.entries(skill.option.values).map(([v, l]) => option(v, l, s[skill.option.key])).join('')}</select></label>` : ''}
       </div></section>
-      <aside class="panel session-panel"><span class="eyebrow">YOUR FACTS</span>
-        <p>${invalid ? esc(invalid) : describeSelection(selection).short}</p>
-        <p><a class="text-link" href="#skills">Change selection</a></p>
+      <aside class="panel session-panel"><span class="eyebrow">YOU WILL PRACTISE</span>
+        <p id="aside-source"></p>
         <label>Time limit<select name="duration">${DURATIONS.map(v => option(v, v ? `${v} minutes` : 'Unlimited', s.duration)).join('')}</select></label>
         <button class="primary wide" type="submit">Start practice</button>
         <p class="form-error" id="settings-error" role="alert"></p>
@@ -119,10 +142,38 @@ function settingsPage(id) {
       </section>
     </div></form>`;
   const form = $('#settings-form');
+
+  // The part of the screen that depends on the toggle: inherited facts, or the local editor.
+  function renderScope() {
+    const global = form.elements.useGlobal.checked;
+    $('#scope-badge').textContent = global ? 'Global' : 'Custom';
+    $('#scope-badge').className = `badge badge-${global ? 'global' : 'custom'}`;
+    if (global) {
+      const source = resolveSource(skill, { useGlobal: true }, null, selectionFor(TOPIC));
+      $('#scope-body').innerHTML = `<div class="inherited"><span class="eyebrow">INHERITED FROM YOUR GLOBAL SETTINGS</span>
+        ${source.error ? `<p class="form-error">${esc(source.error)}</p>` : `<p class="selection-summary">${sourceLines(source).map(line => `<span>${esc(line)}</span>`).join('')}</p>`}
+        <a class="text-link" href="#skills">Change global settings</a></div>`;
+      updateAside();
+      return;
+    }
+    const kind = sourceKind(id);
+    const local = getLocal();
+    $('#scope-body').innerHTML = `<p class="muted local-note">These settings belong to ${skill.name} only. Turn on “Use global settings” to follow the global facts again; your custom settings are kept.</p>
+      ${kind === 'facts' ? editorMarkup('loc', local) : numberEditorMarkup('loc', id, local)}`;
+    const options = { get: getLocal, update: saveLocal, onChange: updateAside };
+    if (kind === 'facts') bindEditor('loc', options);
+    else bindNumberEditor('loc', id, options);
+  }
+  function updateAside() {
+    const source = resolveSource(skill, { useGlobal: form.elements.useGlobal.checked }, data.settings[id], selectionFor(TOPIC));
+    $('#aside-source').textContent = source.error ? source.error : sourceSummary(source);
+  }
+
   const read = () => {
     const values = new FormData(form);
     const next = { ...s };
     for (const [key, value] of values) next[key] = ['duration', 'questionTimer'].includes(key) ? (value === '' ? NaN : Number(value)) : value;
+    next.useGlobal = values.has('useGlobal');
     next.repeat = values.has('repeat');
     next.review = values.has('review');
     const error = validateSettings(skill, next);
@@ -133,12 +184,21 @@ function settingsPage(id) {
     }
     return { next, error };
   };
-  form.oninput = read;
+  form.elements.useGlobal.onchange = () => {
+    // The first time local settings are switched on they start from the global ones.
+    if (!form.elements.useGlobal.checked && !data.settings[id]?.local) saveLocal({});
+    read();
+    renderScope();
+  };
+  form.oninput = e => {
+    if (e.target.name) read();
+  };
   form.onsubmit = e => {
     e.preventDefault();
     const { next, error } = read();
     if (!error) $('#settings-error').textContent = start(id, { settings: next });
   };
+  renderScope();
 }
 
 function summary(s) {
@@ -163,7 +223,8 @@ function summary(s) {
     ${storageAvailable ? '' : '<p role="alert">Progress could not be saved to this browser. Keep this tab open to retain this visit’s results.</p>'}`;
   // Sessions saved by the previous version have no selection; they use the current one.
   const replay = extra => {
-    $('#summary-error').textContent = start(s.skill, { settings: settingsFor(skill, s.settings), selection: s.selection, ...extra });
+    const source = s.source || (s.selection && { scope: 'global', kind: 'facts', skill: s.skill, selection: s.selection });
+    $('#summary-error').textContent = start(s.skill, { settings: settingsFor(skill, s.settings), source, ...extra });
   };
   $('#again').onclick = () => replay();
   $('#retry')?.addEventListener('click', () => replay({ questions: missed }));

@@ -5,6 +5,9 @@ import { buildFacts, validateSelection, describeSelection, factFromId } from '..
 import { buildQuestion, canBeFalse, isCorrect } from '../js/generators.js';
 import { createScheduler, createTruthPlanner } from '../js/scheduler.js';
 import { applyAttempt, factSummary, sortFacts, sessionTotals, aggregateSessions, importHistory, RECENT } from '../js/stats.js';
+import { resolveSource, defaultLocal, normaliseLocal, sourceKind, sourceLines } from '../js/config.js';
+import { validateNumbers, numberRanges, RULE_DIVISORS } from '../js/numbers.js';
+import { buildNumberQuestion, freshNumberQuestion } from '../js/generators.js';
 import { factors, primeFactors, isPrime, hcf, lcm, power, multiples } from '../js/math.js';
 
 const selection = overrides => ({ tables: [9], start: 13, end: 17, order: 'shuffled', rounds: 3, ...overrides });
@@ -150,7 +153,7 @@ test('selection validation and summary', () => {
 test('old per-skill settings are read safely', () => {
   const skill = getSkill('rules');
   const old = { difficulty: 'hard', min: 1000, max: 9999, divisors: '2,3', count: 50, format: 'rapid', duration: 5, repeat: true };
-  assert.deepEqual(settingsFor(skill, old), { format: 'rapid', duration: 5, questionTimer: 0, repeat: true, review: false });
+  assert.deepEqual(settingsFor(skill, old), { useGlobal: true, format: 'rapid', duration: 5, questionTimer: 0, repeat: true, review: false });
   assert.equal(settingsFor(skill, { format: 'numeric' }).format, 'boolean');
 });
 
@@ -220,4 +223,135 @@ test('math utility edge cases', () => {
   assert.equal(lcm(0, 12), 0);
   assert.equal(power(2, 4), 16);
   assert.deepEqual(multiples(7, 5), [7, 14, 21, 28, 35]);
+});
+
+const global = { tables: [9], start: 1, end: 20, order: 'shuffled', rounds: 1 };
+const resolve = (id, settings, saved) => resolveSource(getSkill(id), { ...defaultSettings(getSkill(id)), ...settings }, saved, global);
+
+test('every exercise follows the global selection until its toggle is switched off', () => {
+  for (const skill of skills) {
+    const source = resolve(skill.id, {}, undefined);
+    assert.deepEqual([source.scope, source.kind, source.error], ['global', 'facts', '']);
+    assert.deepEqual(source.selection, global);
+    assert.equal(resolveSource(skill, { useGlobal: true }, { local: { tables: [12] } }, { ...global, tables: [7] }).selection.tables[0], 7);
+  }
+});
+
+test('local settings are independent and survive switching to global and back', () => {
+  const saved = { local: { tables: [12], start: 1, end: 15, order: 'sequential', rounds: 1 } };
+  const local = () => resolve('pairs', { useGlobal: false }, saved);
+  assert.deepEqual([local().scope, local().selection.tables, local().selection.end], ['custom', [12], 15]);
+  assert.equal(resolve('pairs', { useGlobal: true }, saved).selection.tables[0], 9);
+  assert.deepEqual(local().selection, saved.local, 'switching back restores it untouched');
+  // A global change does not touch an exercise that has local settings, and vice versa.
+  const changed = resolveSource(getSkill('pairs'), { useGlobal: false }, saved, { ...global, tables: [7] });
+  assert.deepEqual(changed.selection.tables, [12]);
+  assert.deepEqual(resolve('multiplication', {}, saved).selection, global);
+});
+
+test('first-time local settings start from the global ones', () => {
+  assert.deepEqual(defaultLocal('pairs', { ...global, rounds: 3 }), { tables: [9], start: 1, end: 20, order: 'shuffled', rounds: 3 });
+  const rules = defaultLocal('rules', global);
+  assert.deepEqual([rules.divisors, rules.digits], [[9], [3]]);
+  const divisibility = defaultLocal('divisibility', global);
+  assert.deepEqual([divisibility.divisors, divisibility.min, divisibility.max], [[9], 9, 180]);
+  assert.deepEqual(defaultLocal('all-factors', global), { min: 9, max: 180, count: 20 });
+  // Global values with no sensible equivalent fall back to defaults.
+  assert.deepEqual(defaultLocal('rules', { ...global, tables: [7, 13] }).divisors, [2, 3, 5, 9, 10]);
+  for (const skill of skills) {
+    const source = resolve(skill.id, { useGlobal: false }, undefined);
+    assert.equal(source.error, '', skill.id);
+    assert.equal(source.kind, sourceKind(skill.id));
+  }
+  assert.equal(normaliseLocal('rules', undefined), null);
+});
+
+const rulesConfig = overrides => ({ divisors: [2], digits: [4], min: 1, max: 999999, count: 20, ...overrides });
+const askedAbout = q => q.data.d;
+
+test('divisibility rules: a single divisor, with numbers of the chosen length', () => {
+  const answers = new Set();
+  for (let i = 0; i < 400; i++) {
+    const truth = i % 2 === 0;
+    const q = buildNumberQuestion('rules', rulesConfig(), { format: 'boolean' }, truth);
+    assert.equal(askedAbout(q), 2);
+    assert.ok(q.data.value >= 1000 && q.data.value <= 9999);
+    assert.equal(q.answer, q.data.value % 2 === 0);
+    assert.equal(q.answer, truth);
+    assert.match(q.prompt, /^Is [\d,]+ divisible by 2\?$/);
+    answers.add(q.answer);
+  }
+  assert.equal(answers.size, 2);
+});
+
+test('divisibility rules: several divisors and several digit lengths are all used', () => {
+  const config = rulesConfig({ divisors: [2, 3, 5], digits: [2, 5, 6] });
+  const divisors = new Set(), lengths = new Set();
+  for (let i = 0; i < 600; i++) {
+    const q = buildNumberQuestion('rules', config, { format: 'boolean' }, Math.random() < 0.5);
+    divisors.add(q.data.d);
+    lengths.add(String(q.data.value).length);
+    assert.ok([2, 3, 5].includes(q.data.d));
+    assert.ok([2, 5, 6].includes(String(q.data.value).length));
+    assert.equal(q.answer, q.data.value % q.data.d === 0);
+  }
+  assert.deepEqual([...divisors].sort(), [2, 3, 5]);
+  assert.deepEqual([...lengths].sort(), [2, 5, 6]);
+});
+
+test('a local session is balanced and avoids immediate repeats', () => {
+  const config = rulesConfig({ divisors: [2, 3, 5], digits: [3, 4] });
+  for (let run = 0; run < 50; run++) {
+    const slots = Array.from({ length: 20 }, (_, i) => ({ id: `n${i}` }));
+    const scheduler = createScheduler({ items: slots, order: 'sequential', rounds: 1, planRound: createTruthPlanner() });
+    let yes = 0, count = 0, recent = [];
+    for (let entry; (entry = scheduler.next());) {
+      const q = freshNumberQuestion('rules', config, { format: 'boolean' }, entry.truth, recent);
+      yes += q.answer ? 1 : 0;
+      count++;
+      assert.ok(!recent.includes(q.key), 'repeated a recent question');
+      recent = [...recent.slice(-9), q.key];
+    }
+    assert.equal(count, 20);
+    assert.ok(yes >= 8 && yes <= 12, `${yes} yes answers`);
+  }
+});
+
+test('other number-based exercises respect their local settings', () => {
+  const config = { divisors: [7, 8], digits: [], min: 50, max: 99, count: 20 };
+  for (const skillId of ['divisibility', 'factors', 'multiples']) {
+    for (let i = 0; i < 200; i++) {
+      const q = buildNumberQuestion(skillId, config, { format: 'boolean' }, i % 2 === 0);
+      assert.ok([7, 8].includes(q.data.d));
+      assert.ok(q.data.value >= 50 && q.data.value <= 99);
+      assert.equal(q.answer, q.data.value % q.data.d === 0);
+    }
+  }
+  for (let i = 0; i < 100; i++) {
+    const q = buildNumberQuestion('all-factors', { min: 30, max: 40, count: 10 }, { format: 'multi' });
+    const n = q.data.value;
+    assert.ok(n >= 30 && n <= 40);
+    assert.deepEqual(q.answer, bruteFactors(n));
+    assert.ok(q.answer.every(v => q.options.includes(v)) && q.options.some(v => !q.answer.includes(v)));
+  }
+  const steps = buildNumberQuestion('rules', rulesConfig({ divisors: [9], digits: [3] }), { format: 'steps' }, true);
+  assert.equal(steps.steps[0].answer, String(steps.data.value).split('').reduce((a, d) => a + +d, 0));
+});
+
+test('number settings are validated', () => {
+  const ok = { divisors: [2], digits: [], min: 10, max: 99, count: 20 };
+  assert.equal(validateNumbers('divisibility', ok), '');
+  const bad = [
+    { divisors: [] }, { divisors: [1] }, { divisors: [101] }, { divisors: [2.5] }, { min: 0 }, { min: 50, max: 10 }, { max: 10000 }, { min: NaN },
+    { digits: [5] }, { digits: [3], max: 99 }, { count: 7 }, { min: 5, max: 5, divisors: [5] }, { min: 4, max: 4, divisors: [5] }, { min: 6, max: 6, divisors: [2] }
+  ];
+  for (const overrides of bad) assert.ok(validateNumbers('divisibility', { ...ok, ...overrides }), JSON.stringify(overrides));
+  assert.ok(validateNumbers('rules', rulesConfig({ digits: [] })));
+  assert.ok(validateNumbers('rules', rulesConfig({ digits: [1] })));
+  assert.ok(validateNumbers('rules', rulesConfig({ divisors: [7] })));
+  assert.equal(validateNumbers('rules', rulesConfig({ divisors: RULE_DIVISORS, digits: [2, 3, 4, 5, 6] })), '');
+  assert.ok(validateNumbers('all-factors', { min: 20, max: 10, count: 10 }));
+  assert.equal(validateNumbers('all-factors', { min: 1, max: 1, count: 0 }), '');
+  assert.deepEqual(numberRanges({ min: 1, max: 999999, digits: [2, 4] }), [[10, 99], [1000, 9999]]);
+  assert.deepEqual(sourceLines({ kind: 'numbers', skill: 'rules', config: rulesConfig({ divisors: [2, 3], digits: [4, 5] }) }), ['Divisors 2, 3', '4, 5-digit numbers', '20 questions']);
 });

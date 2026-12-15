@@ -32,6 +32,19 @@ Nine foundational skills that all drill one shared set of multiplication facts. 
 
 The panel above the exercise cards selects tables (1–999), an inclusive multiplier range, sequential or shuffled order and the number of rounds. It applies to every exercise and is saved. Each round asks every fact exactly once; a shuffled round never opens with the fact that closed the previous one, unless there is only one fact. A selection can hold up to 2,000 facts.
 
+### Global and local settings
+
+Every exercise has a **Use global settings** toggle on its setup screen, on by default. While it is on, the exercise practises the global facts and the screen shows them. Switch it off to give that exercise its own settings, which start from the current global values and are stored separately. Switching back and forth never discards them, and changing global settings never touches an exercise that has its own. Cards on the Practice page are marked Global or Custom.
+
+Local settings depend on the exercise:
+
+- **Multiplication recall, Division recall, Finding multiples, Factor pairs:** tables, multiplier range, order and rounds, as in the global panel.
+- **Divisibility recognition, Factor recognition, Multiple recognition:** divisors (2–100), a number range (1–9,999), optional digit lengths, and a number of questions.
+- **Divisibility rules:** divisors 2, 3, 4, 5, 6, 8, 9, 10 or 11, and one or more digit lengths from 2 to 6, independent of the multiplication tables.
+- **Finding all factors:** a number range and a number of questions.
+
+Questions from local number settings do not belong to a multiplication fact, so they count towards session statistics but not fact performance.
+
 Exercise settings hold only what is specific to one exercise: format, time limit, question timer, repeating misses, review-only, and the direction of division and factor pairs. Rule steps are offered for tables 2, 3, 4, 5, 8, 9, 10 and 11.
 
 - Repeated misses are asked at the end of the round, in addition to the scheduled questions. Skipped questions are not repeated.
@@ -63,13 +76,15 @@ A correct answer moves on immediately, without Enter: a typed number as soon as 
 ## Structure
 
 - `js/facts.js`: shared facts, selection validation and summary
+- `js/config.js`: whether an exercise uses global or local settings, and the defaults for local ones
+- `js/numbers.js`: local number settings, validation and sampling
 - `js/scheduler.js`: rounds, repeats and true/false planning
 - `js/skills.js`: skill registry and per-exercise settings
 - `js/generators.js`: one question generator per exercise, answer comparison
 - `js/practice.js`: session lifecycle, answering, timing and saving
 - `js/stats.js`: per-fact and session statistics, import of earlier history
 - `js/storage.js`: browser storage
-- `js/app.js`, `js/views/`: pages, selection panel and fact performance
+- `js/app.js`, `js/views/`: pages, the facts and number editors, and fact performance
 - `js/math.js`: reusable mathematical utilities
 
 To add an exercise, register it in `skills.js` and add its generator in `generators.js`. Questions share one contract (`skill`, `factId`, `format`, `prompt`, `answer`, `options`, `key`). Facts and presentation are separate, and a selection may be an explicit list of `factIds`, which is the basis for practising an arbitrary collection later.

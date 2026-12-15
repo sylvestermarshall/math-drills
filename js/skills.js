@@ -17,7 +17,7 @@ export const skills = [
     option: { key: 'direction', label: 'Divide by', values: { table: 'The table number (117 ÷ 9)', multiplier: 'The multiplier (117 ÷ 13)', both: 'Both directions' } }
   },
   { id: 'divisibility', kind: 'recognition', icon: '∣', name: 'Divisibility recognition', description: 'Spot numbers that divide exactly.', example: 'Is 72 divisible by 8?', formats: ['boolean', 'rapid'] },
-  { id: 'rules', kind: 'recognition', icon: '≡', name: 'Divisibility rules', description: 'Apply the rules for your selected tables.', example: 'Is 144 divisible by 9?', formats: ['boolean', 'rapid', 'steps'] },
+  { id: 'rules', kind: 'recognition', icon: '≡', name: 'Divisibility rules', description: 'Practise the shortcuts for spotting divisibility.', example: 'Is 144 divisible by 9?', formats: ['boolean', 'rapid', 'steps'] },
   { id: 'factors', kind: 'recognition', icon: 'ƒ', name: 'Factor recognition', description: 'Recognise the building blocks of a number.', example: 'Is 6 a factor of 42?', formats: ['boolean', 'rapid'] },
   { id: 'multiples', kind: 'recognition', icon: '+', name: 'Multiple recognition', description: 'Recognise numbers in a times table.', example: 'Is 45 a multiple of 9?', formats: ['boolean', 'rapid'] },
   { id: 'all-factors', kind: 'recognition', icon: '{ }', name: 'Finding all factors', description: 'Find every number that divides exactly.', example: 'Select all factors of 24.', formats: ['multi'] },
@@ -35,7 +35,7 @@ export const formatChoices = skill => [...skill.formats, ...(skill.formats.lengt
 export const DURATIONS = [0, 1, 3, 5, 10, 15];
 
 export function defaultSettings(skill) {
-  const settings = { format: skill.formats[0], duration: 0, questionTimer: 0, repeat: false, review: false };
+  const settings = { useGlobal: true, format: skill.formats[0], duration: 0, questionTimer: 0, repeat: false, review: false };
   if (skill.option) settings[skill.option.key] = Object.keys(skill.option.values)[0];
   return settings;
 }
@@ -47,6 +47,7 @@ export function settingsFor(skill, saved = {}) {
   for (const key of Object.keys(settings)) {
     if (saved[key] !== undefined) settings[key] = saved[key];
   }
+  settings.useGlobal = saved.useGlobal !== false;
   if (!formatChoices(skill).includes(settings.format)) settings.format = skill.formats[0];
   if (skill.option && !skill.option.values[settings[skill.option.key]]) settings[skill.option.key] = Object.keys(skill.option.values)[0];
   if (validateSettings(skill, settings)) return defaultSettings(skill);

@@ -7,8 +7,8 @@
 .selection-panel summary::-webkit-details-marker{display:none}
 .selection-panel summary .eyebrow{margin-bottom:6px}
 .selection-body{border-top:1px solid var(--line);margin-top:20px;padding-top:20px}
-.selection-panel fieldset{border:0;padding:0;margin:0 0 20px}
-.selection-panel legend{font-size:.875rem;font-weight:550;margin-bottom:12px;padding:0}
+.selection-body fieldset{border:0;padding:0;margin:0 0 20px}
+.selection-body legend{font-size:.875rem;font-weight:550;margin-bottom:12px;padding:0}
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:8px}
 button.chip{padding:8px 4px;min-height:44px;font-variant-numeric:tabular-nums}
 button.chip[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:#fff}
@@ -38,3 +38,19 @@ h2 .status{display:inline;margin-left:10px}
 .figures dt{font-size:.8125rem;color:var(--muted);margin-bottom:6px}
 .figures dd{margin:0;font-size:1.35rem}
 @media(max-width:620px){.selection-panel{padding:18px}.filters{grid-template-columns:1fr}.panel:has(table.facts){padding:16px}.facts td,.facts th{padding-left:4px;padding-right:4px}}
+
+/* Global / custom settings */
+.scope-panel{margin-bottom:20px}
+.scope-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.scope-head .check{margin-top:0}
+.scope-head small{margin-top:2px}
+.badge{display:inline-block;font-size:.6875rem;font-weight:650;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.badge-custom{background:var(--tint);border-color:var(--accent);color:var(--accent)}
+[data-theme=dark] .badge-custom{color:#9bcca9}
+.scope-line{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font-size:.8125rem;color:var(--muted);margin:-6px 0 12px;min-height:44px;align-content:flex-start}
+.inherited,.local-note{margin:18px 0 0;padding-top:18px;border-top:1px solid var(--line)}
+.inherited .selection-summary{margin:0 0 14px}
+.local-editor-note{margin:0}
+#scope-body .selection-body{border-top:0;margin-top:0;padding-top:12px}
+.selection-body fieldset+fieldset,.selection-body .selection-grid+.selection-grid,.selection-body fieldset+.selection-grid,.selection-body .selection-grid+fieldset{margin-top:20px}
+.custom-add{display:flex;gap:8px;flex:1;min-width:220px}

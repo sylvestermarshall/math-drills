@@ -2,6 +2,8 @@
 // an unrelated one: false examples are small variations of the fact's own numbers.
 import { pick, shuffle, factors, divisible } from './math.js';
 import { getSkill } from './skills.js';
+import { sampleNumber, feasibleDivisors } from './numbers.js';
+import { randomInt } from './math.js';
 
 const show = n => n.toLocaleString('en-US');
 
@@ -44,6 +46,33 @@ const rules = {
 };
 export const hasRuleSteps = table => Boolean(rules[table]);
 
+// Adds the intermediate step of a divisibility rule to a question about divisibility by data.d.
+function withRuleSteps(q, format) {
+  const rule = rules[q.data.d];
+  if (format !== 'steps' || !rule) return q;
+  const [ask, reduce] = rule;
+  const { value, d } = q.data;
+  q.steps = [
+    { prompt: `${ask} ${show(value)}?`, input: 'numeric', answer: reduce(value) },
+    { prompt: `So is ${show(value)} divisible by ${d}?`, input: 'boolean', answer: q.answer }
+  ];
+  return q;
+}
+
+// Every factor of `value`, with plausible numbers that are not. `hints` are numbers worth
+// placing distractors next to, besides the factors themselves.
+function allFactors(value, hints = []) {
+  const answer = factors(value);
+  const nearby = [...answer, ...hints].flatMap(n => near(n, [1, 2]));
+  const wrong = new Set(shuffle([...new Set(nearby)].filter(n => n > 0 && !divisible(value, n))));
+  const wanted = Math.max(4, 9 - answer.length);
+  const distractors = [...wrong].slice(0, wanted);
+  for (let n = 2; distractors.length < wanted; n++) {
+    if (!divisible(value, n) && !wrong.has(n)) distractors.push(n);
+  }
+  return { prompt: `Select all factors of ${show(value)}.`, answer, options: shuffle([...answer, ...distractors]), data: { value } };
+}
+
 const generators = {
   multiplication(fact, { format }) {
     const { table: a, multiplier: b, product } = fact;
@@ -65,16 +94,7 @@ const generators = {
   },
 
   rules(fact, { format, truth }) {
-    const q = recognition(fact, truth, [1, 10, 100], (value, d) => `Is ${value} divisible by ${d}?`);
-    const rule = rules[fact.table];
-    if (format !== 'steps' || !rule) return q;
-    const [ask, reduce] = rule;
-    const reduced = reduce(q.data.value);
-    q.steps = [
-      { prompt: `${ask} ${show(q.data.value)}?`, input: 'numeric', answer: reduced },
-      { prompt: `So is ${show(q.data.value)} divisible by ${fact.table}?`, input: 'boolean', answer: q.answer }
-    ];
-    return q;
+    return withRuleSteps(recognition(fact, truth, [1, 10, 100], (value, d) => `Is ${value} divisible by ${d}?`), format);
   },
 
   factors(fact, { truth }) {
@@ -95,16 +115,7 @@ const generators = {
   },
 
   'all-factors'(fact) {
-    const value = fact.product;
-    const answer = factors(value);
-    const nearby = [...answer, fact.table, fact.multiplier].flatMap(n => near(n, [1, 2]));
-    const wrong = new Set(shuffle([...new Set(nearby)].filter(n => n > 0 && !divisible(value, n))));
-    const wanted = Math.max(4, 9 - answer.length);
-    const distractors = [...wrong].slice(0, wanted);
-    for (let n = 2; distractors.length < wanted; n++) {
-      if (!divisible(value, n) && !wrong.has(n)) distractors.push(n);
-    }
-    return { prompt: `Select all factors of ${show(value)}.`, answer, options: shuffle([...answer, ...distractors]), data: { value } };
+    return allFactors(fact.product, [fact.table, fact.multiplier]);
   },
 
   'find-multiples'(fact, { format }) {
@@ -133,6 +144,42 @@ export function buildQuestion(skillId, fact, settings, truth = Math.random() < 0
   const usableTruth = truth || !canBeFalse(skillId)(fact);
   const q = { skill: skillId, factId: fact.id, format: format === 'steps' ? 'boolean' : format, ...generators[skillId](fact, { format, truth: usableTruth, settings }) };
   q.key = JSON.stringify([q.steps ? 'steps' : '', q.prompt, q.answer]);
+  return q;
+}
+
+// Questions built from a local number configuration (divisors and a number range) instead of facts.
+const numberPrompts = {
+  divisibility: (value, d) => `Is ${show(value)} divisible by ${d}?`,
+  rules: (value, d) => `Is ${show(value)} divisible by ${d}?`,
+  multiples: (value, d) => `Is ${show(value)} a multiple of ${d}?`,
+  factors: (value, d) => `Is ${d} a factor of ${show(value)}?`
+};
+
+export function buildNumberQuestion(skillId, config, settings, truth = Math.random() < 0.5) {
+  const skill = getSkill(skillId);
+  const format = settings.format === 'mixed' ? pick(skill.formats) : settings.format;
+  let q;
+  if (skillId === 'all-factors') {
+    q = allFactors(randomInt(config.min, config.max));
+  } else {
+    const pool = feasibleDivisors(config, truth);
+    const wanted = pool.length ? truth : !truth;
+    const d = pick(pool.length ? pool : feasibleDivisors(config, wanted));
+    const value = sampleNumber(config, d, wanted);
+    q = withRuleSteps({ prompt: numberPrompts[skillId](value, d), answer: divisible(value, d), data: { value, d } }, skillId === 'rules' ? format : null);
+  }
+  q = { skill: skillId, format: format === 'steps' ? 'boolean' : format, ...q };
+  q.key = JSON.stringify([q.steps ? 'steps' : '', q.prompt, q.answer]);
+  return q;
+}
+
+// A number-based question that is not among the `recent` keys, where the settings allow one.
+export function freshNumberQuestion(skillId, config, settings, truth, recent = []) {
+  let q;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    q = buildNumberQuestion(skillId, config, settings, truth);
+    if (!recent.includes(q.key)) break;
+  }
   return q;
 }
 
