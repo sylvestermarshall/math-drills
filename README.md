@@ -32,7 +32,7 @@ Nine foundational skills that all drill one shared set of multiplication facts. 
 
 The panel above the exercise cards selects tables (1–999), an inclusive multiplier range, sequential or shuffled order and the number of rounds. It applies to every exercise and is saved. Each round asks every fact exactly once; a shuffled round never opens with the fact that closed the previous one, unless there is only one fact. A selection can hold up to 2,000 facts.
 
-Exercise settings hold only what is specific to one exercise: format, time limit, question timer, feedback duration, repeating misses, review-only, and the direction of division and factor pairs. Rule steps are offered for tables 2, 3, 4, 5, 8, 9, 10 and 11.
+Exercise settings hold only what is specific to one exercise: format, time limit, question timer, repeating misses, review-only, and the direction of division and factor pairs. Rule steps are offered for tables 2, 3, 4, 5, 8, 9, 10 and 11.
 
 - Repeated misses are asked at the end of the round, in addition to the scheduled questions. Skipped questions are not repeated.
 - Review-only asks saved missed questions exactly as first practised, using the selection's order and rounds.
@@ -43,7 +43,7 @@ Exercise settings hold only what is specific to one exercise: format, time limit
 - First submission is recorded exactly once. A successful retry never changes a first-attempt error to a first-attempt success.
 - Reveal and question timeout record an incorrect first attempt; skip records a skipped question unless a first attempt already exists.
 - Accuracy is first-attempt correct divided by all recorded questions, including skips.
-- Response time runs from the question appearing to the first submission and excludes pauses and feedback. Reveals and skips without a submission are not timed. Switching away from the tab pauses automatically.
+- Response time runs from the question appearing to the first submission and excludes pauses. Reveals and skips without a submission are not timed. Switching away from the tab pauses automatically.
 - Ending a session or navigating away saves recorded answers; untouched questions are not counted.
 
 ## Fact performance
@@ -58,7 +58,7 @@ Per fact and exercise, history is limited to the last 10 attempts and 30 correct
 
 ## Keyboard
 
-Enter submits numeric answers or selections. Y/N answers Yes/No questions. 1–9 selects the corresponding options. S skips, R reveals, Space advances after reveal, Escape pauses/resumes. More than nine options remain accessible with Tab and Enter or touch.
+A correct answer moves on immediately, without Enter: a typed number as soon as it matches, a multiple selection as soon as it is exactly right. A typed number that does not match is marked wrong once it has as many digits as the answer. Enter submits a shorter answer or an incomplete selection. Y/N answers Yes/No questions. 1–9 selects the corresponding options. S skips, R reveals, Space advances after reveal, Escape pauses/resumes. More than nine options remain accessible with Tab and Enter or touch.
 
 ## Structure
 

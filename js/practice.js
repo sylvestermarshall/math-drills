@@ -8,7 +8,6 @@ import { data, save } from './storage.js';
 import { app, $, $$, esc, time } from './ui.js';
 
 let session = null;
-let advanceTimer = null;
 
 export const sessionActive = () => Boolean(session);
 
@@ -23,11 +22,10 @@ export function startSession({ skill, settings, selection, questions, onceThroug
       rounds: selection.rounds,
       planRound: getSkill(skill).kind === 'recognition' ? createTruthPlanner(canBeFalse(skill)) : undefined
     });
-  clearTimeout(advanceTimer);
   session = {
     skill, settings, selection, scheduler, onFinish, review: Boolean(questions),
     records: [], correct: 0, incorrect: 0, streak: 0, best: 0, elapsed: 0, qElapsed: 0,
-    lastTick: performance.now(), paused: false, locked: false, revealed: false, record: null, selected: [], step: 0
+    lastTick: performance.now(), paused: false, revealed: false, record: null, selected: [], step: 0
   };
   history.replaceState(null, '', '#practice');
   nextQuestion();
@@ -41,7 +39,7 @@ function nextQuestion() {
     finishSession();
     return;
   }
-  Object.assign(t, { entry, locked: false, revealed: false, record: null, selected: [], qElapsed: 0, step: 0 });
+  Object.assign(t, { entry, revealed: false, record: null, selected: [], qElapsed: 0, step: 0 });
   if (entry.extra) t.q = structuredClone(entry.question);
   else if (t.review) t.q = structuredClone(entry.item);
   else t.q = buildQuestion(t.skill, entry.item, t.settings, entry.truth);
@@ -76,7 +74,7 @@ function eyebrow() {
   return 'TAKE IT ONE QUESTION AT A TIME';
 }
 
-const HINTS = { numeric: 'Type your answer · Enter to submit', boolean: 'Y for Yes · N for No', choice: 'Number keys select options', multi: 'Number keys select options · Enter to submit' };
+const HINTS = { numeric: 'Type your answer', boolean: 'Y for Yes · N for No', choice: 'Number keys select options', multi: 'Number keys select options · Enter to check' };
 
 function render() {
   const t = session;
@@ -107,11 +105,12 @@ function renderExercise() {
   $('#reveal').onclick = () => reveal();
   $('#answer-form').onsubmit = e => {
     e.preventDefault();
-    if (type === 'multi') submit(session.selected);
+    if (type === 'multi') submitSelection();
     if (type !== 'numeric') return;
     const text = $('#answer').value.trim();
     if (/^\d+$/.test(text)) submit(Number(text));
   };
+  $('#answer')?.addEventListener('input', e => checkTyped(e.target.value.trim()));
   $$('[data-answer]').forEach(el => (el.onclick = () => submit(el.dataset.answer === 'true')));
   $$('[data-option]').forEach(el => (el.onclick = () => choose(Number(el.dataset.option))));
   syncPaused();
@@ -130,7 +129,7 @@ function focusAnswer() {
 
 function choose(index) {
   const t = session;
-  if (!t || t.paused || t.locked || t.revealed) return;
+  if (!t || t.paused || t.revealed) return;
   const value = t.q.options?.[index];
   if (value === undefined) return;
   if (inputType() === 'choice') {
@@ -139,6 +138,23 @@ function choose(index) {
   }
   t.selected = t.selected.includes(value) ? t.selected.filter(v => v !== value) : [...t.selected, value];
   $(`[data-option="${index}"]`).setAttribute('aria-pressed', String(t.selected.includes(value)));
+  // A complete, correct selection needs no confirmation.
+  if (isCorrect(t.q, t.selected)) submit(t.selected);
+}
+
+// Enter with nothing selected is ignored: it is usually a stray press after the previous question.
+function submitSelection() {
+  if (session?.selected.length) submit(session.selected);
+}
+
+const expectedAnswer = () => (session.q.steps ? session.q.steps[session.step].answer : session.q.answer);
+
+// The right number is accepted as soon as it is typed. A wrong one is only judged once it has
+// as many digits as the answer, so a partly typed answer is never marked incorrect.
+function checkTyped(text) {
+  if (!session || !/^\d+$/.test(text)) return;
+  const expected = expectedAnswer();
+  if (Number(text) === expected || text.length >= String(expected).length) submit(Number(text));
 }
 
 function tick() {
@@ -148,7 +164,7 @@ function tick() {
   session.lastTick = now;
   if (session.paused) return;
   session.elapsed += delta;
-  if (!session.locked && !session.revealed) session.qElapsed += delta;
+  if (!session.revealed) session.qElapsed += delta;
 }
 
 // Records the first attempt only. Later retries and reveals annotate the same record.
@@ -179,10 +195,9 @@ function feedback(message, kind) {
 
 function submit(value) {
   const t = session;
-  if (!t || t.paused || t.locked || t.revealed) return;
+  if (!t || t.paused || t.revealed) return;
   tick();
-  const expected = t.q.steps ? t.q.steps[t.step].answer : t.q.answer;
-  if (!isCorrect({ answer: expected }, value)) {
+  if (!isCorrect({ answer: expectedAnswer() }, value)) {
     if (t.record) t.record.retries++;
     else record({ answered: true });
     feedback('Not quite. Try again.', 'error');
@@ -199,11 +214,7 @@ function submit(value) {
     t.record.retries++;
     t.record.solvedMs = Math.round(t.qElapsed);
   }
-  feedback(t.record.correct ? 'Correct. Nicely done.' : 'Correct. Keep going.', 'success');
-  t.locked = true;
-  advanceTimer = setTimeout(() => {
-    if (session && !session.paused) completeQuestion();
-  }, t.settings.feedback);
+  completeQuestion();
 }
 
 function completeQuestion() {
@@ -216,14 +227,14 @@ function completeQuestion() {
 }
 
 function skip() {
-  if (!session || session.paused || session.locked) return;
+  if (!session || session.paused) return;
   tick();
   record({ skipped: true });
   completeQuestion();
 }
 
 function reveal(timedOut = false) {
-  if (!session || session.paused || session.locked || session.revealed) return;
+  if (!session || session.paused || session.revealed) return;
   tick();
   record({ revealed: true });
   session.record.revealed = true;
@@ -254,11 +265,7 @@ function togglePause() {
   session.paused = !session.paused;
   session.lastTick = performance.now();
   syncPaused();
-  if (session.paused) return;
-  if (session.locked) {
-    clearTimeout(advanceTimer);
-    completeQuestion();
-  } else focusAnswer();
+  if (!session.paused) focusAnswer();
 }
 
 function saveResult(t) {
@@ -313,7 +320,6 @@ function saveResult(t) {
 export function finishSession(navigate = true) {
   if (!session) return;
   tick();
-  clearTimeout(advanceTimer);
   const t = session;
   session = null;
   t.onFinish(saveResult(t), navigate);
@@ -347,7 +353,7 @@ window.addEventListener('keydown', e => {
     choose(Number(key) - 1);
   } else if (key === 'enter' && type === 'multi' && (e.target.closest('#answer-form') || e.target === document.body)) {
     e.preventDefault();
-    submit(t.selected);
+    submitSelection();
   }
 });
 
@@ -371,6 +377,6 @@ setInterval(() => {
   }
   if (t.settings.questionTimer) {
     $('#question-time').textContent = `${Math.max(0, Math.ceil(t.settings.questionTimer - t.qElapsed / 1000))}s remaining`;
-    if (t.qElapsed >= t.settings.questionTimer * 1000 && !t.revealed && !t.locked) reveal(true);
+    if (t.qElapsed >= t.settings.questionTimer * 1000 && !t.revealed) reveal(true);
   }
 }, 100);

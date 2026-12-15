@@ -35,7 +35,7 @@ export const formatChoices = skill => [...skill.formats, ...(skill.formats.lengt
 export const DURATIONS = [0, 1, 3, 5, 10, 15];
 
 export function defaultSettings(skill) {
-  const settings = { format: skill.formats[0], duration: 0, questionTimer: 0, feedback: 180, repeat: false, review: false };
+  const settings = { format: skill.formats[0], duration: 0, questionTimer: 0, repeat: false, review: false };
   if (skill.option) settings[skill.option.key] = Object.keys(skill.option.values)[0];
   return settings;
 }
@@ -57,6 +57,5 @@ export function validateSettings(skill, s) {
   if (!formatChoices(skill).includes(s.format)) return 'Choose a supported exercise format.';
   if (!DURATIONS.includes(s.duration)) return 'Choose a valid time limit.';
   if (!Number.isFinite(s.questionTimer) || s.questionTimer < 0 || s.questionTimer > 300) return 'Question timer must be 0–300 seconds.';
-  if (!Number.isFinite(s.feedback) || s.feedback < 0 || s.feedback > 1500) return 'Feedback duration must be 0–1,500 ms.';
   return '';
 }

@@ -113,7 +113,6 @@ function settingsPage(id) {
       </aside>
       <section class="panel"><h2>Rhythm &amp; review</h2><div class="form-grid">
         <label>Question timer (seconds)<input name="questionTimer" type="number" min="0" max="300" value="${s.questionTimer}"><small>0 turns the timer off.</small></label>
-        <label>Feedback duration (milliseconds)<input name="feedback" type="number" min="0" max="1500" step="10" value="${s.feedback}"></label>
       </div>
         <label class="check"><input name="repeat" type="checkbox" ${s.repeat ? 'checked' : ''}> Repeat missed questions at the end of each round</label>
         <label class="check"><input name="review" type="checkbox" ${s.review && missed ? 'checked' : ''} ${missed ? '' : 'disabled'}> Practise previously incorrect questions only (${missed})</label>
@@ -123,7 +122,7 @@ function settingsPage(id) {
   const read = () => {
     const values = new FormData(form);
     const next = { ...s };
-    for (const [key, value] of values) next[key] = ['duration', 'questionTimer', 'feedback'].includes(key) ? (value === '' ? NaN : Number(value)) : value;
+    for (const [key, value] of values) next[key] = ['duration', 'questionTimer'].includes(key) ? (value === '' ? NaN : Number(value)) : value;
     next.repeat = values.has('repeat');
     next.review = values.has('review');
     const error = validateSettings(skill, next);

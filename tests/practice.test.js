@@ -150,7 +150,7 @@ test('selection validation and summary', () => {
 test('old per-skill settings are read safely', () => {
   const skill = getSkill('rules');
   const old = { difficulty: 'hard', min: 1000, max: 9999, divisors: '2,3', count: 50, format: 'rapid', duration: 5, repeat: true };
-  assert.deepEqual(settingsFor(skill, old), { format: 'rapid', duration: 5, questionTimer: 0, feedback: 180, repeat: true, review: false });
+  assert.deepEqual(settingsFor(skill, old), { format: 'rapid', duration: 5, questionTimer: 0, repeat: true, review: false });
   assert.equal(settingsFor(skill, { format: 'numeric' }).format, 'boolean');
 });
 
