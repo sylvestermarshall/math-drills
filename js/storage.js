@@ -3,11 +3,12 @@ import { aggregateSessions, importHistory } from './stats.js';
 import { emptyMastery } from './mastery/model.js';
 import { migrate } from './mastery/migrate.js';
 import { emptyFactorLearn, normaliseFactorSettings } from './factors/progress.js';
+import { emptyConcepts, normaliseConcepts } from './concepts/progress.js';
 
 // The key and version are unchanged: new fields are only ever added, so existing data
 // loads as it is, and an older copy of the app would not discard it.
 const KEY = 'math-drills-v1';
-const blank = () => ({ version: 1, settings: {}, sessions: [], incorrect: {}, theme: 'light', lastSkill: 'multiplication', selections: {}, facts: {}, factsImported: false, mastery: emptyMastery(), factorLearn: emptyFactorLearn() });
+const blank = () => ({ version: 1, settings: {}, sessions: [], incorrect: {}, theme: 'light', lastSkill: 'multiplication', selections: {}, facts: {}, factsImported: false, mastery: emptyMastery(), factorLearn: emptyFactorLearn(), concepts: emptyConcepts() });
 
 export let storageAvailable = true;
 
@@ -23,6 +24,7 @@ export function load() {
       loaded.mastery = { ...emptyMastery(), ...(loaded.mastery || {}) };
       loaded.factorLearn = { ...emptyFactorLearn(), ...(loaded.factorLearn || {}) };
       loaded.factorLearn.settings = normaliseFactorSettings(loaded.factorLearn.settings);
+      loaded.concepts = normaliseConcepts(loaded.concepts);
       return loaded;
     }
   } catch {

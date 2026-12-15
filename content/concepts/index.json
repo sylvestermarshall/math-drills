@@ -1,0 +1,14 @@
+{
+  "schemaVersion": "1.0",
+  "topics": [
+    {
+      "id": "hcf",
+      "title": "Highest Common Factor",
+      "shortTitle": "HCF",
+      "description": "Understand, calculate and apply the highest common factor.",
+      "file": "hcf.json",
+      "order": 1,
+      "enabled": true
+    }
+  ]
+}

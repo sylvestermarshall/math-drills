@@ -88,3 +88,22 @@ A correct answer moves on immediately, without Enter: a typed number as soon as 
 - `js/math.js`: reusable mathematical utilities
 
 To add an exercise, register it in `skills.js` and add its generator in `generators.js`. Questions share one contract (`skill`, `factId`, `format`, `prompt`, `answer`, `options`, `key`). Facts and presentation are separate, and a selection may be an explicit list of `factIds`, which is the basis for practising an arbitrary collection later.
+
+## Conceptual Learning
+
+Short lessons and selectable-answer questions that explain *why* the mathematics works. Open it from **Learn** in the top bar or the Conceptual Learning card on the home page. Everything runs in the browser: no AI, no API, no account.
+
+- **Guided learning** follows the curriculum one concept at a time: a short lesson, worked example, then questions, then the next concept. It resumes where you stopped.
+- **Quick practice** asks one question straight away from concepts you have met, favouring those due for revision and weak ones. Choose 1–20 questions or continuous; every answer is saved immediately.
+- **Custom practice** filters by concept, difficulty, question type and attempt history.
+
+Progress is stored per concept (not per question) under `concepts` in the same browser storage as the rest of the app, by content id only. Thresholds, revision intervals (1, 3, 7, 14, 30, 60, 90 days) and session defaults are all in `js/concepts/config.js`.
+
+### Replacing the sample content
+
+The content lives in `content/concepts/`:
+
+- `index.json` registers topics (id, title, `file`, `order`, `enabled`). Add an entry and a matching file to add a topic; no code changes.
+- `hcf.json` is the HCF topic. It currently holds a small **sample** (3 concepts, 9 questions). **To install the full content, overwrite `content/concepts/hcf.json` with the complete file** and keep `"topicId": "hcf"`. Reload the page.
+
+Progress for every unchanged module, concept and question id is kept. New ids start fresh; ids that disappear are ignored (never counted, never shown). Do not reuse an old id for different content. The file is validated on load (references, duplicates, prerequisite cycles, question types, correct answers and more); if it is invalid, only that topic is switched off and the problems are listed on its page and in the browser console. `npm test` also validates the shipped file.

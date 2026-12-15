@@ -20,6 +20,7 @@ import { allFamilies, famLabel } from './mastery/families.js';
 import { famStatus, relStatus, localDate } from './mastery/model.js';
 import { isExcluded } from './mastery/prefs.js';
 import { startSession, eligibleFacts, finishSession, sessionActive } from './practice.js';
+import { learnPage, leaveLearn, conceptsHomeCard } from './views/concepts.js';
 
 const TOPIC = 'foundations';
 let lastSummary = null;
@@ -118,6 +119,7 @@ function home() {
     <div class="section-title"><h2>Your practice space</h2><span>09 skills</span></div>
     <a class="topic-card" href="#skills"><div class="topic-symbol">÷</div><div><span class="eyebrow">NUMBER FUNDAMENTALS</span><h2>HCF &amp; LCM</h2><p>Start with the foundations: multiplication, division, factors and multiples.</p><span class="text-link">Explore 9 foundational drills</span></div></a>
     ${everydayCardMarkup()}
+    <div class="home-tools home-learn">${conceptsHomeCard()}</div>
     <section class="hero-card home-last"><div><span class="eyebrow">PICK UP YOUR LAST EXERCISE</span><h2>${last.name}</h2><p class="muted">${source.error ? 'Choose your facts before practising.' : sourceSummary(source)}</p>
       <div class="actions"><button id="quick">Start practising</button><a class="button" href="#skills">Choose facts</a></div></div><div class="hero-equation" aria-hidden="true">${esc(last.example)}</div></section>
     ${storageAvailable ? '' : '<p role="status">Browser storage is unavailable. Progress will last only for this visit.</p>'}`;
@@ -335,8 +337,11 @@ function activity() {
 
 function route() {
   if (sessionActive()) finishSession(false);
-  const [page, id, sub] = location.hash.slice(1).split('/');
+  leaveLearn();
+  const all = location.hash.slice(1).split('/');
+  const [page, id, sub] = all;
   const pages = {
+    learn: () => learnPage(all.slice(1).map(decodeURIComponent)),
     skills: skillList,
     everyday: everydayMath,
     mastery: factMastery,
