@@ -21,6 +21,17 @@ export const defaultSelection = () => ({ tables: [2, 3, 4, 5], start: 1, end: 12
 
 const inRange = n => Number.isInteger(n) && n >= 1 && n <= LIMITS.number;
 
+// Specific multipliers typed by the user; when present they replace the starting–ending range.
+export const customMultipliers = selection => [...new Set(selection.multipliers ?? [])].sort((a, b) => a - b);
+
+export function multipliersOf(selection) {
+  const custom = customMultipliers(selection);
+  if (custom.length) return custom;
+  const list = [];
+  for (let m = selection.start; m <= selection.end; m++) list.push(m);
+  return list;
+}
+
 // A selection is either tables × a multiplier range, or an explicit list of fact ids
 // (`factIds`), which is what a future "Practise weak areas" feature needs.
 export function buildFacts(selection) {
@@ -28,7 +39,7 @@ export function buildFacts(selection) {
   const tables = [...new Set(selection.tables)].sort((a, b) => a - b);
   const facts = [];
   for (const table of tables) {
-    for (let multiplier = selection.start; multiplier <= selection.end; multiplier++) {
+    for (const multiplier of multipliersOf(selection)) {
       facts.push(makeFact(table, multiplier));
     }
   }
@@ -42,9 +53,14 @@ export function validateSelection(selection) {
   if (selection.factIds) return buildFacts(selection).length ? '' : 'Choose at least one fact.';
   if (!tables?.length) return 'Choose at least one multiplication table.';
   if (!tables.every(inRange)) return `Tables must be whole numbers from 1 to ${LIMITS.number}.`;
-  if (!inRange(start) || !inRange(end)) return `Multipliers must be whole numbers from 1 to ${LIMITS.number}.`;
-  if (start > end) return 'The starting multiplier cannot be greater than the ending multiplier.';
-  if (new Set(tables).size * (end - start + 1) > LIMITS.facts) return `That is more than ${LIMITS.facts} facts. Narrow the selection.`;
+  const custom = customMultipliers(selection);
+  if (custom.length) {
+    if (!custom.every(inRange)) return `Multipliers must be whole numbers from 1 to ${LIMITS.number}.`;
+  } else {
+    if (!inRange(start) || !inRange(end)) return `Multipliers must be whole numbers from 1 to ${LIMITS.number}.`;
+    if (start > end) return 'The starting multiplier cannot be greater than the ending multiplier.';
+  }
+  if (new Set(tables).size * multipliersOf(selection).length > LIMITS.facts) return `That is more than ${LIMITS.facts} facts. Narrow the selection.`;
   return '';
 }
 
@@ -58,18 +74,25 @@ function tableLabel(tables) {
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+function rangeLabel(selection, long) {
+  const custom = customMultipliers(selection);
+  if (custom.length) return `${long ? (custom.length === 1 ? 'Multiplier ' : 'Multipliers ') : ''}${custom.join(', ')}`;
+  if (selection.start === selection.end) return `${long ? 'Multiplier ' : ''}${selection.start}`;
+  return `${long ? 'Multipliers ' : ''}${selection.start}–${selection.end}`;
+}
+
 export function describeSelection(selection) {
   const count = buildFacts(selection).length;
   return {
     tables: tableLabel(selection.tables),
-    range: selection.start === selection.end ? `Multiplier ${selection.start}` : `Multipliers ${selection.start}–${selection.end}`,
+    range: rangeLabel(selection, true),
     facts: plural(count, 'mathematical fact'),
     rounds: selection.rounds ? plural(selection.rounds, 'round') : 'Unlimited rounds',
     questions: selection.rounds ? plural(count * selection.rounds, 'question') : 'Unlimited questions',
     order: selection.order === 'sequential' ? 'Sequential' : 'Shuffled',
     short: [
       tableLabel(selection.tables).replace(' of', ''),
-      selection.start === selection.end ? `${selection.start}` : `${selection.start}–${selection.end}`,
+      rangeLabel(selection, false),
       plural(count, 'fact'),
       selection.rounds ? plural(selection.rounds, 'round') : 'Unlimited rounds',
       selection.order === 'sequential' ? 'Sequential' : 'Shuffled'

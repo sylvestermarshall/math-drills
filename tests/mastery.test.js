@@ -440,3 +440,13 @@ test('division and pairs avoid an excluded direction when both are allowed', () 
   for (let i = 0; i < 40; i++) assert.equal(buildQuestion('division', fact, { format: 'numeric', direction: 'both' }).rel, 'D:8x7');
   setExclusionCheck(() => false);
 });
+
+test('custom multipliers replace the multiplier range', async () => {
+  const { buildFacts, validateSelection, describeSelection } = await import('../js/facts.js');
+  const sel = { tables: [12], start: 1, end: 12, order: 'shuffled', rounds: 1, multipliers: [17, 13, 15, 13] };
+  assert.deepEqual(buildFacts(sel).map(f => f.multiplier), [13, 15, 17]);
+  assert.equal(validateSelection(sel), '');
+  assert.equal(describeSelection(sel).questions, '3 questions');
+  assert.equal(buildFacts({ ...sel, multipliers: [] }).length, 12);
+  assert.notEqual(validateSelection({ ...sel, multipliers: [0] }), '');
+});

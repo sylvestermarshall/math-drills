@@ -1,6 +1,6 @@
 // Editor for a selection of facts (tables, multiplier range, order, rounds). The same editor
 // serves the global panel above the exercise cards and an exercise's local settings.
-import { LIMITS, validateSelection, describeSelection } from '../facts.js';
+import { LIMITS, validateSelection, describeSelection, customMultipliers } from '../facts.js';
 import { data, save, selectionFor } from '../storage.js';
 import { $, $$, esc, option } from '../ui.js';
 
@@ -26,6 +26,7 @@ export function editorMarkup(ns, s) {
     <div class="selection-grid">
       <label>Starting multiplier<input id="${ns}-start" type="number" min="1" max="${LIMITS.number}" value="${s.start ?? ''}"></label>
       <label>Ending multiplier<input id="${ns}-end" type="number" min="1" max="${LIMITS.number}" value="${s.end ?? ''}"></label>
+      <label class="selection-wide">Custom multipliers (optional)<input id="${ns}-multipliers" inputmode="numeric" autocomplete="off" placeholder="e.g. 13, 17, 15" value="${esc(customMultipliers(s).join(', '))}"><small class="muted">Replaces the starting and ending multiplier for the selected tables. Leave empty to use the range.</small></label>
       <label>Practice order<select id="${ns}-order">${option('shuffled', 'Shuffled', s.order)}${option('sequential', 'Sequential', s.order)}</select></label>
       <label>Rounds<select id="${ns}-rounds">
         ${PRESET_ROUNDS.map(n => option(n, `${n} round${n > 1 ? 's' : ''}`, custom ? '' : s.rounds)).join('')}
@@ -45,6 +46,7 @@ export function bindEditor(ns, { get, update, onChange = () => {} }) {
   const root = $(`#${ns}-editor`);
   const id = name => $(`#${ns}-${name}`);
 
+  let multError = '';
   function refresh() {
     const s = get();
     s.tables.filter(n => !STANDARD.includes(n)).forEach(n => customChips.add(n));
@@ -59,7 +61,9 @@ export function bindEditor(ns, { get, update, onChange = () => {} }) {
     }));
     if (focused) root.querySelector(`[data-table="${focused}"]`)?.focus();
 
-    const error = validateSelection(s);
+    const hasCustom = customMultipliers(s).length > 0;
+    id('start').disabled = id('end').disabled = hasCustom;
+    const error = multError || validateSelection(s);
     id('error').textContent = error;
     if (error) {
       id('summary').textContent = '';
@@ -77,6 +81,17 @@ export function bindEditor(ns, { get, update, onChange = () => {} }) {
   const number = input => (input.value.trim() === '' ? null : Number(input.value));
   id('start').oninput = e => change({ start: number(e.target) });
   id('end').oninput = e => change({ end: number(e.target) });
+  id('multipliers').oninput = e => {
+    const text = e.target.value.trim();
+    const numbers = text.split(/[\s,;]+/).filter(Boolean).map(Number);
+    if (numbers.every(n => Number.isInteger(n) && n >= 1 && n <= LIMITS.number)) {
+      multError = '';
+      change({ multipliers: [...new Set(numbers)] });
+    } else {
+      multError = `Multipliers must be whole numbers from 1 to ${LIMITS.number}, separated by commas.`;
+      refresh();
+    }
+  };
   id('order').onchange = e => change({ order: e.target.value });
   id('rounds').onchange = e => {
     const custom = e.target.value === 'custom';

@@ -19,8 +19,8 @@ const sensible = {
 export function defaultLocal(skillId, global = defaultSelection()) {
   const tables = global.tables?.length ? global.tables : defaultSelection().tables;
   if (sourceKind(skillId) === 'facts') {
-    const { start, end, order, rounds } = { ...defaultSelection(), ...global };
-    return { tables: [...tables], start, end, order, rounds };
+    const { start, end, order, rounds, multipliers } = { ...defaultSelection(), ...global };
+    return { tables: [...tables], start, end, order, rounds, ...(multipliers?.length ? { multipliers: [...multipliers] } : {}) };
   }
   const base = structuredClone(sensible[skillId]);
   const lo = Math.max(1, Math.min(...tables) * (global.start ?? 1));

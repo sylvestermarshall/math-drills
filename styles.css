@@ -298,3 +298,8 @@ table.fm-grid{border-collapse:separate;border-spacing:0;font-variant-numeric:tab
   .fm-bar{padding:12px}
   .toast{bottom:84px}
 }
+
+/* Custom multipliers */
+.selection-wide{grid-column:1/-1}
+.selection-wide small{display:block;margin-top:4px;font-weight:400}
+.selection-grid input:disabled{opacity:.5}
