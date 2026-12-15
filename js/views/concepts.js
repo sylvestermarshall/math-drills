@@ -478,10 +478,13 @@ function questionStep(ctx, s) {
   const opts = $$('.cl-opt');
   const submit = () => {
     if (!chosen.size) return false;
-    submitAnswer(topic, ctx.ts, s, [...chosen]);
+    const fb = submitAnswer(topic, ctx.ts, s, [...chosen]);
+    // A correct answer moves straight on; the explanation is for answers that were wrong.
+    const st = fb?.ok ? advance(topic, ctx.ts, s) : null;
     save();
-    questionStep(ctx, s);
-    $('#next')?.focus({ preventScroll: true });
+    if (st === 'done' || st === 'empty') finish(ctx);
+    else if (st) { sessionPage(ctx); window.scrollTo(0, 0); }
+    else questionStep(ctx, s);
     return true;
   };
   const choose = id => {
