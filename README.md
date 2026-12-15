@@ -58,7 +58,7 @@ Per fact and exercise, history is limited to the last 10 attempts and 30 correct
 
 ## Keyboard
 
-A correct answer moves on immediately, without Enter: a typed number as soon as it matches, a multiple selection as soon as it is exactly right. A typed number that does not match is marked wrong once it has as many digits as the answer. Enter submits a shorter answer or an incomplete selection. Y/N answers Yes/No questions. 1–9 selects the corresponding options. S skips, R reveals, Space advances after reveal, Escape pauses/resumes. More than nine options remain accessible with Tab and Enter or touch.
+A correct answer moves on immediately, without Enter: a typed number as soon as it matches, a multiple selection as soon as it is exactly right. A typed number that does not match is marked wrong once it has as many digits as the answer. Enter submits a shorter answer or an incomplete selection. In Yes/No questions, 1 is Yes and 2 is No. Otherwise 1–9 selects the corresponding options. S skips, R reveals, Space advances after reveal, Escape pauses/resumes. More than nine options remain accessible with Tab and Enter or touch.
 
 ## Structure
 

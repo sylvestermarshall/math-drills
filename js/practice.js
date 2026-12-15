@@ -74,7 +74,7 @@ function eyebrow() {
   return 'TAKE IT ONE QUESTION AT A TIME';
 }
 
-const HINTS = { numeric: 'Type your answer', boolean: 'Y for Yes · N for No', choice: 'Number keys select options', multi: 'Number keys select options · Enter to check' };
+const HINTS = { numeric: 'Type your answer', boolean: '1 for Yes · 2 for No', choice: 'Number keys select options', multi: 'Number keys select options · Enter to check' };
 
 function render() {
   const t = session;
@@ -119,7 +119,7 @@ function renderExercise() {
 
 function controls(type) {
   if (type === 'numeric') return '<input id="answer" class="number-answer" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Your answer" aria-label="Your answer"><button class="primary submit-answer" type="submit">Check <kbd>Enter</kbd></button>';
-  if (type === 'boolean') return '<button type="button" class="answer-button" data-answer="true">Yes <kbd>Y</kbd></button><button type="button" class="answer-button" data-answer="false">No <kbd>N</kbd></button>';
+  if (type === 'boolean') return '<button type="button" class="answer-button" data-answer="true">Yes <kbd>1</kbd></button><button type="button" class="answer-button" data-answer="false">No <kbd>2</kbd></button>';
   return `<div class="options ${type === 'multi' ? 'multi' : ''}">${session.q.options.map((v, i) => `<button type="button" class="answer-button" data-option="${i}" ${type === 'multi' ? 'aria-pressed="false"' : ''}>${v}${i < 9 ? ` <kbd>${i + 1}</kbd>` : ''}</button>`).join('')}</div>`;
 }
 
@@ -345,9 +345,9 @@ window.addEventListener('keydown', e => {
   } else if (e.code === 'Space' && t.revealed) {
     e.preventDefault();
     completeQuestion();
-  } else if (type === 'boolean' && ['y', 'n'].includes(key)) {
+  } else if (type === 'boolean' && ['1', '2'].includes(key)) {
     e.preventDefault();
-    submit(key === 'y');
+    submit(key === '1');
   } else if (['choice', 'multi'].includes(type) && /^[1-9]$/.test(key)) {
     e.preventDefault();
     choose(Number(key) - 1);
