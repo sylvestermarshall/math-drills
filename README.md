@@ -26,34 +26,50 @@ Commit these files to a GitHub repository. In Settings → Pages, deploy from th
 
 ## Phase 1 scope
 
-Nine foundational skills; numeric, fill-in-the-blank, Yes/No, rapid recognition, single-choice, multiple-selection, and compatible mixed sessions. Matching, sorting, classification, odd-one-out, prime drills, and HCF/LCM drills remain for later phases. Basic activity, first-attempt statistics, summaries, and incorrect-question practice support the core loop; advanced history and review remain future work.
+Nine foundational skills that all drill one shared set of multiplication facts. Matching, sorting, classification, odd-one-out, prime drills and HCF/LCM drills remain for later phases, as does "Practise weak areas".
 
-Each skill remembers settings. Review-only uses saved question objects exactly as originally practised, so the saved questions keep their original range and format. Retry from a summary runs 10 questions drawn from that session’s misses. Repeating misses adds them to the next-question queue, within the session’s question limit.
+## Choosing facts
 
-The number range applies to operands in multiplication/division/factor-pair drills, and to table/position in finding multiples. Products can be larger. For recognition and all-factors drills, it applies to the number being tested. Divisors are an independent selection. Number ranges are capped at 100 for operand drills, 500 for all-factors, and 9,999 for recognition drills and divisibility rules to keep exercises manageable.
+The panel above the exercise cards selects tables (1–999), an inclusive multiplier range, sequential or shuffled order and the number of rounds. It applies to every exercise and is saved. Each round asks every fact exactly once; a shuffled round never opens with the fact that closed the previous one, unless there is only one fact. A selection can hold up to 2,000 facts.
+
+Exercise settings hold only what is specific to one exercise: format, time limit, question timer, feedback duration, repeating misses, review-only, and the direction of division and factor pairs. Rule steps are offered for tables 2, 3, 4, 5, 8, 9, 10 and 11.
+
+- Repeated misses are asked at the end of the round, in addition to the scheduled questions. Skipped questions are not repeated.
+- Review-only asks saved missed questions exactly as first practised, using the selection's order and rounds.
+- Yes/No exercises ask about half of each round as true statements, and no fact gets the same answer more than twice running. False examples are small variations of the fact's own numbers.
 
 ## Scoring and timing
 
 - First submission is recorded exactly once. A successful retry never changes a first-attempt error to a first-attempt success.
 - Reveal and question timeout record an incorrect first attempt; skip records a skipped question unless a first attempt already exists.
 - Accuracy is first-attempt correct divided by all recorded questions, including skips.
-- Response time ends at the first submission, reveal, or skip; average response time excludes skips.
-- Streak counts first-attempt successes and resets on a miss or skip.
-- Elapsed practice time excludes pauses. Switching away from the tab pauses automatically.
-- End-session and in-app navigation save recorded answers; untouched questions are not counted.
-- Preferences, completed sessions, and missed questions live under `math-drills-v1` in localStorage. Data is specific to browser and origin; changing port, clearing browser data, or private browsing can affect persistence. Storage failures are reported in the UI.
+- Response time runs from the question appearing to the first submission and excludes pauses and feedback. Reveals and skips without a submission are not timed. Switching away from the tab pauses automatically.
+- Ending a session or navigating away saves recorded answers; untouched questions are not counted.
+
+## Fact performance
+
+Each fact (`mul:9x17`) keeps separate statistics for every exercise and combines them on screen. 7 × 8 and 8 × 7 are separate facts. A fact is marked "Needs attention" below 80% accuracy and "Slow to recall" when the median correct recall takes over 4 seconds. Neither marker appears before 3 attempts, and missed false examples do not count towards them.
+
+## Storage
+
+Everything lives under `math-drills-v1` in localStorage, specific to the browser and origin. Changing port, clearing browser data or private browsing can affect it. Existing data from the earlier version is kept, and its multiplication, division, factor pair and finding multiples answers are imported into fact statistics once. Old records did not distinguish a reveal from a wrong answer, so imported reveals count as wrong answers.
+
+Per fact and exercise, history is limited to the last 10 attempts and 30 correct response times. Sessions store totals, and missed questions for the last 30 sessions.
 
 ## Keyboard
 
-Enter submits numeric answers or selections. Y/N answers recognition drills. 1–9 selects the corresponding options when no numeric answer field is present. S skips, R reveals, Space advances after reveal, Escape pauses/resumes. More than nine options remain accessible with Tab and Enter or touch.
+Enter submits numeric answers or selections. Y/N answers Yes/No questions. 1–9 selects the corresponding options. S skips, R reveals, Space advances after reveal, Escape pauses/resumes. More than nine options remain accessible with Tab and Enter or touch.
 
 ## Structure
 
+- `js/facts.js`: shared facts, selection validation and summary
+- `js/scheduler.js`: rounds, repeats and true/false planning
+- `js/skills.js`: skill registry and per-exercise settings
+- `js/generators.js`: one question generator per exercise, answer comparison
+- `js/practice.js`: session lifecycle, answering, timing and saving
+- `js/stats.js`: per-fact and session statistics, import of earlier history
+- `js/storage.js`: browser storage
+- `js/app.js`, `js/views/`: pages, selection panel and fact performance
 - `js/math.js`: reusable mathematical utilities
-- `js/skills.js`: skill registry, format compatibility, difficulty presets
-- `js/generators.js`: question generation, validation, answer comparison
-- `js/storage.js`: versioned browser storage and aggregate statistics
-- `js/app.js`: navigation, settings, session lifecycle, format rendering
-- `styles.css`: responsive light/dark interface
 
-To add a skill, register its metadata and compatible formats in skills.js and add a generator in generators.js. The session engine consumes the same question contract (`skill`, `format`, `prompt`, `answer`, `options`, `key`).
+To add an exercise, register it in `skills.js` and add its generator in `generators.js`. Questions share one contract (`skill`, `factId`, `format`, `prompt`, `answer`, `options`, `key`). Facts and presentation are separate, and a selection may be an explicit list of `factIds`, which is the basis for practising an arbitrary collection later.

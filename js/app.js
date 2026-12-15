@@ -1,63 +1,206 @@
-import {skills,getSkill,formats,preset} from './skills.js';
-import {generate,validateSettings,isCorrect,answerText} from './generators.js';
-import {data,save,aggregate,storageAvailable} from './storage.js';
-const app=document.querySelector('#app');
-const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const time=ms=>`${Math.floor(ms/60000)}:${String(Math.floor(ms/1000)%60).padStart(2,'0')}`;
-const seconds=ms=>`${(ms/1000).toFixed(1)}s`;
-let session=null, advanceTimer=null, lastSummary=null;
-document.documentElement.dataset.theme=data.theme;
-document.querySelector('#theme').onclick=()=>{data.theme=data.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=data.theme;save();};
-function heading(kicker,title,description=''){return `<div class="page-heading"><p class="eyebrow">${kicker}</p><h1>${title}</h1>${description?`<p class="subtitle">${description}</p>`:''}</div>`;}
-function statsMarkup(stats){return `<div class="stats"><div><strong>${stats.attempts}</strong><span>Questions practised</span></div><div><strong>${stats.attempts?`${stats.accuracy}%`:'—'}</strong><span>First-try accuracy</span></div><div><strong>${stats.best}</strong><span>Best streak</span></div><div><strong>${time(stats.duration)}</strong><span>Practice time</span></div></div>`;}
-function home(){const stats=aggregate(), last=getSkill(data.lastSkill)||skills[0]; app.innerHTML=`${heading('YOUR DAILY PRACTICE','Small drills.<br>Lasting fluency.','One skill at a time. Find your rhythm, sharpen your instincts, and keep going.')}<section class="hero-card"><div><span class="eyebrow">PICK UP YOUR PRACTICE</span><h2>${last.name}</h2><p>${last.description}</p><div class="actions"><button class="primary" id="quick">Start practising</button><a class="button" href="#settings/${last.id}">Adjust settings</a></div></div><div class="hero-equation" aria-hidden="true">${esc(last.example)}</div></section>${statsMarkup(stats)}<div class="section-title"><h2>Your practice space</h2><span>01 topic · 09 skills</span></div><a class="topic-card" href="#skills"><div class="topic-symbol">÷</div><div><span class="eyebrow">NUMBER FUNDAMENTALS</span><h2>HCF & LCM</h2><p>Start with the foundations: multiplication, division, factors and multiples.</p><span class="text-link">Explore 9 foundational drills</span></div></a>${!storageAvailable?'<p role="status">Browser storage is unavailable. Progress will last only for this visit.</p>':''}`;document.querySelector('#quick').onclick=()=>start(last.id,data.settings[last.id]||preset(last));}
-function skillList(){app.innerHTML=`${heading('HCF & LCM / FOUNDATIONAL SKILLS','Build your foundations.','Choose one skill. Give it your full attention.')}<div class="skill-grid">${skills.map((s,i)=>{const a=aggregate(s.id);return `<a class="skill-card" href="#settings/${s.id}"><div class="card-top"><span class="skill-icon">${['×','÷','∣','≡','ƒ','+','{ }','…','□'][i]}</span><span>${a.attempts?`${a.accuracy}% accuracy`:'Ready to practise'}</span></div><h2>${s.name}</h2><p>${s.description}</p><div class="example">${esc(s.example)}</div><span class="text-link">Set up practice</span></a>`;}).join('')}</div><p class="muted scope-note">Phase 1 · Foundational skills. More topic groups will be added in later phases.</p>`;}
-const option=(v,label,current)=>`<option value="${v}" ${String(v)===String(current)?'selected':''}>${label}</option>`;
-function settings(id){const skill=getSkill(id);if(!skill){location.hash='skills';return;}const s={...preset(skill),...data.settings[id]};const missed=(data.incorrect[id]||[]).length;
- app.innerHTML=`<a class="back" href="#skills">All foundational skills</a>${heading('SESSION SETUP',skill.name,skill.description)}<form id="settings-form"><div class="settings-layout"><section class="panel"><h2>Make it your practice.</h2><div class="form-grid"><label>Difficulty<select name="difficulty">${['easy','medium','hard','custom'].map(v=>option(v,v[0].toUpperCase()+v.slice(1),s.difficulty)).join('')}</select></label><label>Exercise format<select name="format">${[...skill.formats,...(skill.formats.length>1?['mixed']:[])].map(v=>option(v,formats[v],s.format)).join('')}</select></label><label>Minimum ${skill.divisors?'number':'operand'}<input name="min" type="number" min="1" max="9999" required value="${s.min}"></label><label>Maximum ${skill.divisors?'number':'operand'}<input name="max" type="number" min="1" max="9999" required value="${s.max}"></label><label>Number of digits<select name="digits">${[['any','Any'],[1,'1 digit'],[2,'2 digits'],[3,'3 digits'],[4,'4 digits']].map(([v,l])=>option(v,l,s.digits)).join('')}</select></label>${skill.tables?`<label>Multiplication tables<input name="tables" value="${esc(s.tables)}" placeholder="All in range, or 2, 5, 7"><small>Leave empty for every table in range.</small></label>`:''}${skill.divisors?`<label>Divisors to practise<input name="divisors" required value="${esc(s.divisors)}"><small>Comma-separated, e.g. 3, 9.</small></label>`:''}</div><p class="field-note">${skill.tables?'The range applies to both operands (or table and multiple position). Products may be larger.':skill.divisors?'The range applies to the number being tested. Divisors are chosen from your list.':'The range applies to the number whose factors you find.'}</p></section><aside class="panel session-panel"><span class="eyebrow">YOUR SESSION</span><label>Questions<select name="count">${[10,20,30,50,100,0].map(v=>option(v,v||'Unlimited',s.count)).join('')}</select></label><label>Time limit<select name="duration">${[0,1,3,5,10,15].map(v=>option(v,v?`${v} minutes`:'Unlimited',s.duration)).join('')}</select></label><p class="muted">${esc(skill.example)}</p><button class="primary wide" type="submit">Start practice</button><p class="form-error" id="settings-error" role="alert"></p></aside><section class="panel"><h2>Rhythm & review</h2><div class="form-grid"><label>Question timer (seconds)<input name="questionTimer" type="number" min="0" max="300" value="${s.questionTimer}" required><small>0 turns the timer off.</small></label><label>Feedback duration (milliseconds)<input name="feedback" type="number" min="0" max="1500" step="10" value="${s.feedback}" required></label></div><label class="check"><input name="repeat" type="checkbox" ${s.repeat?'checked':''}> Repeat missed questions during this session</label><label class="check"><input name="review" type="checkbox" ${s.review&&missed?'checked':''} ${missed?'':'disabled'}> Practise previously incorrect questions only (${missed})</label></section></div></form>`;
- const form=document.querySelector('form'); form.elements.difficulty.onchange=()=>{const level=form.elements.difficulty.value;if(level!=='custom'){const p=preset(skill,level);form.elements.min.value=p.min;form.elements.max.value=p.max;form.elements.digits.value='any';}};
- for(const key of ['min','max','digits'])form.elements[key].onchange=()=>form.elements.difficulty.value='custom';
- form.onsubmit=e=>{e.preventDefault();const f=new FormData(form), next={...s};for(const [k,v]of f)next[k]=['min','max','count','duration','questionTimer','feedback'].includes(k)?Number(v):v;next.repeat=f.has('repeat');next.review=f.has('review');const error=validateSettings(skill,next);document.querySelector('#settings-error').textContent=error;if(error)return;data.settings[id]=next;save();start(id,next);};
+// Navigation and the pages around practice.
+import { skills, getSkill, formats, formatChoices, settingsFor, validateSettings, DURATIONS } from './skills.js';
+import { validateSelection, describeSelection } from './facts.js';
+import { answerText } from './generators.js';
+import { sessionTotals, sessionMissed } from './stats.js';
+import { data, save, aggregate, selectionFor, storageAvailable } from './storage.js';
+import { app, $, $$, esc, time, seconds, option, heading, statsMarkup } from './ui.js';
+import { selectionPanelMarkup, bindSelectionPanel } from './views/selectionPanel.js';
+import { performance as factPerformance, factDetail } from './views/performance.js';
+import { startSession, finishSession, sessionActive } from './practice.js';
+
+const TOPIC = 'foundations';
+let lastSummary = null;
+
+document.documentElement.dataset.theme = data.theme;
+$('#theme').onclick = () => {
+  data.theme = data.theme === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = data.theme;
+  save();
+};
+
+const missedFor = id => data.incorrect[id] || [];
+
+// Returns an error message, or '' once the session has started.
+function start(id, { settings, selection, questions } = {}) {
+  const skill = getSkill(id);
+  const chosen = settings || settingsFor(skill, data.settings[id]);
+  const facts = selection || selectionFor(TOPIC);
+  const review = questions || (chosen.review && missedFor(id).length ? missedFor(id) : null);
+  const error = validateSettings(skill, chosen) || (review ? '' : validateSelection(facts));
+  if (error) return error;
+  data.lastSkill = id;
+  save();
+  startSession({
+    skill: id,
+    settings: { ...chosen },
+    selection: facts,
+    questions: review,
+    onceThrough: Boolean(questions),
+    onFinish: (result, navigate) => {
+      lastSummary = result;
+      if (!navigate) return;
+      history.replaceState(null, '', '#summary');
+      summary(result);
+    }
+  });
+  return '';
 }
-function start(id,s,reviewOverride){const skill=getSkill(id);const error=validateSettings(skill,s);if(error){settings(id);document.querySelector('#settings-error').textContent=error;return;}
- const review=reviewOverride|| (s.review?data.incorrect[id]:null); if(s.review&&!review?.length){s={...s,review:false};}
- clearTimeout(advanceTimer);session={id,settings:{...s},review:review?.length?[...review]:null,reviewIndex:0,queue:[],recent:[],records:[],completed:0,correct:0,incorrect:0,streak:0,best:0,elapsed:0,qElapsed:0,lastTick:performance.now(),paused:false,locked:false,revealed:false,record:null,selected:[]};data.lastSkill=id;save();history.replaceState(null,'','#practice');nextQuestion();window.scrollTo(0,0);}
-function nextQuestion(){if(!session)return;const t=session;t.locked=false;t.revealed=false;t.record=null;t.selected=[];t.qElapsed=0;
- if(t.settings.count&&t.completed>=t.settings.count){finish();return;}
- t.q=t.queue.length?t.queue.shift():t.review?structuredClone(t.review[t.reviewIndex++%t.review.length]):generate(t.id,t.settings,t.recent);
- t.recent=[...t.recent.slice(-19),t.q.key];t.lastTick=performance.now();practice();}
-function practice(){const t=session;if(!t)return;const q=t.q;
- app.innerHTML=`<div class="practice-top"><div><p class="eyebrow">FOCUSED PRACTICE</p><h2>${getSkill(t.id).name}</h2></div><div class="actions"><button id="pause">${t.paused?'Resume':'Pause'} <kbd>Esc</kbd></button><button id="end">End session</button></div></div><div class="progress-track"><div style="width:${t.settings.count?t.completed/t.settings.count*100:0}%"></div></div><div class="practice-metrics"><span><b id="correct-count">${t.correct}</b> correct</span><span><b id="incorrect-count">${t.incorrect}</b> incorrect</span><span><b id="streak-count">${t.streak}</b> streak</span><span class="push">${t.completed+1}${t.settings.count?` / ${t.settings.count}`:' · Unlimited'}</span><span id="elapsed">${time(t.elapsed)}</span></div><section class="question-area ${t.paused?'is-paused':''}"><div id="exercise"><p class="eyebrow">${q.format==='multi'?'SELECT EVERY CORRECT ANSWER':q.format==='rapid'?'TRUST YOUR INSTINCT': 'TAKE IT ONE QUESTION AT A TIME'}</p><h1 class="question">${esc(q.prompt)}</h1><form id="answer-form" autocomplete="off"><div class="answer-controls">${answerControls(q)}</div>${q.format==='multi'?'<button class="primary" type="submit">Check selection <kbd>Enter</kbd></button>':''}</form><div id="feedback" class="feedback" role="status" aria-live="polite"></div><div class="question-actions"><button id="skip" class="quiet">Skip <kbd>S</kbd></button><button id="reveal" class="quiet">Reveal answer <kbd>R</kbd></button></div><div id="question-time" class="muted"></div></div><div class="pause-message"><h1>Take a breath.</h1><p>Your timer is paused.</p><button class="primary" id="resume">Resume practice</button></div></section><div class="keyboard-note">${q.format==='numeric'||q.format==='blank'?'Type your answer · Enter to submit':q.format==='boolean'||q.format==='rapid'?'Y for Yes · N for No':'Number keys select options · Enter to submit'} · Esc to pause</div>`;
- document.querySelector('#pause').onclick=togglePause;document.querySelector('#resume').onclick=togglePause;document.querySelector('#end').onclick=()=>finish();document.querySelector('#skip').onclick=skip;document.querySelector('#reveal').onclick=reveal;
- document.querySelector('#answer-form').onsubmit=e=>{e.preventDefault();if(['numeric','blank'].includes(q.format)){const input=document.querySelector('#answer');if(!input.value.trim())return;const value=Number(input.value);if(!Number.isFinite(value))return;submit(value);}else if(q.format==='multi')submit(t.selected);};
- document.querySelectorAll('[data-answer]').forEach(el=>el.onclick=()=>submit(el.dataset.answer==='true'));
- document.querySelectorAll('[data-option]').forEach(el=>el.onclick=()=>choose(Number(el.dataset.option)));
- syncPaused();focusAnswer();}
-function answerControls(q){if(['numeric','blank'].includes(q.format))return '<label class="sr-only" for="answer">Your answer</label><input id="answer" class="number-answer" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Your answer" aria-label="Your answer"><button class="primary submit-answer" type="submit">Check <kbd>Enter</kbd></button>';
- if(['boolean','rapid'].includes(q.format))return '<button type="button" class="answer-button" data-answer="true">Yes <kbd>Y</kbd></button><button type="button" class="answer-button" data-answer="false">No <kbd>N</kbd></button>';
- return `<div class="options ${q.format==='multi'?'multi':''}">${q.options.map((v,i)=>`<button type="button" class="answer-button" data-option="${i}" ${q.format==='multi'?'aria-pressed="false"':''}>${v}${i<9?` <kbd>${i+1}</kbd>`:''}</button>`).join('')}</div>`;}
-function focusAnswer(){if(!session?.paused)document.querySelector('#answer')?.focus();}
-function choose(index){const t=session;if(!t||t.paused||t.locked||t.revealed)return;const value=t.q.options?.[index];if(value===undefined)return;if(t.q.format==='choice'){submit(value);return;}t.selected=t.selected.includes(value)?t.selected.filter(v=>v!==value):[...t.selected,value];const el=document.querySelector(`[data-option="${index}"]`);el.setAttribute('aria-pressed',String(t.selected.includes(value)));}
-function tick(){if(!session)return;const now=performance.now(),delta=now-session.lastTick;session.lastTick=now;if(session.paused)return;session.elapsed+=delta;if(!session.locked&&!session.revealed)session.qElapsed+=delta;}
-function record(correct,skipped=false){const t=session;if(t.record)return;t.record={question:structuredClone(t.q),correct,skipped,ms:Math.round(t.qElapsed)};t.records.push(t.record);if(correct){t.correct++;t.streak++;t.best=Math.max(t.best,t.streak);}else{if(!skipped)t.incorrect++;t.streak=0;}for(const [id,value]of [['correct-count',t.correct],['incorrect-count',t.incorrect],['streak-count',t.streak]]){const el=document.getElementById(id);if(el)el.textContent=value;}}
-function feedback(message,kind){const el=document.querySelector('#feedback');el.textContent=message;el.className=`feedback ${kind}`;}
-function submit(value){const t=session;if(!t||t.paused||t.locked||t.revealed)return;tick();const correct=isCorrect(t.q,value);record(correct);if(correct){feedback(t.record.correct?'Correct. Nicely done.':'Correct. Keep going.','success');t.locked=true;advanceTimer=setTimeout(()=>{if(session&&!session.paused)completeQuestion();},t.settings.feedback);}else{feedback('Not quite. Try again.','error');const el=document.querySelector('#answer');el?.select();}}
-function completeQuestion(){if(!session)return;const t=session;if(t.settings.repeat&&t.record&&!t.record.correct&&!t.review)t.queue.push(structuredClone(t.q));t.completed++;nextQuestion();}
-function skip(){if(!session||session.paused||session.locked)return;tick();record(false,true);completeQuestion();}
-function reveal(timedOut=false){if(!session||session.paused||session.locked||session.revealed)return;tick();record(false);session.revealed=true;feedback(`${timedOut?'Time is up. ':''}Answer: ${answerText(session.q)}`,'error');const next=document.createElement('button');next.className='primary';next.type='button';next.id='continue';next.textContent='Next question · Space';next.onclick=()=>{if(!session?.paused)return completeQuestion();};document.querySelector('#feedback').append(document.createElement('br'),next);document.querySelectorAll('#answer-form input,#answer-form button').forEach(el=>el.disabled=true);}
-function syncPaused(){const paused=session.paused;document.querySelector('.question-area').classList.toggle('is-paused',paused);document.querySelector('#exercise').inert=paused;document.querySelector('#pause').innerHTML=`${paused?'Resume':'Pause'} <kbd>Esc</kbd>`;}
-function togglePause(){if(!session)return;tick();session.paused=!session.paused;session.lastTick=performance.now();syncPaused();if(!session.paused){if(session.locked){clearTimeout(advanceTimer);completeQuestion();}else focusAnswer();}}
-function finish(navigate=true){if(!session)return;tick();clearTimeout(advanceTimer);const t=session;session=null;const result={id:Date.now(),date:new Date().toISOString(),skill:t.id,records:t.records,duration:Math.round(t.elapsed),best:t.best,settings:t.settings};
- if(t.records.length){data.sessions.push(result);const incorrect=new Map((data.incorrect[t.id]||[]).map(q=>[q.key,q]));for(const r of t.records)if(!r.correct&&!r.skipped)incorrect.set(r.question.key,r.question);data.incorrect[t.id]=[...incorrect.values()];save();}
- lastSummary=result;if(navigate){history.replaceState(null,'','#summary');summary(result);}}
-function summary(s){if(!s){home();return;}const records=s.records,correct=records.filter(r=>r.correct).length,skipped=records.filter(r=>r.skipped).length,wrong=records.filter(r=>!r.correct&&!r.skipped),attempted=records.filter(r=>!r.skipped),avg=attempted.length?attempted.reduce((n,r)=>n+r.ms,0)/attempted.length:0;
- app.innerHTML=`${heading('SESSION COMPLETE','Practice adds up.',getSkill(s.skill).name)}${statsMarkup({attempts:records.length,accuracy:records.length?Math.round(correct/records.length*100):0,best:s.best,duration:s.duration})}<section class="panel summary-panel"><h2>Your session, at a glance.</h2><div class="summary-values"><span><b>${correct}</b> first-try correct</span><span><b>${wrong.length}</b> incorrect</span><span><b>${skipped}</b> skipped</span><span><b>${seconds(avg)}</b> average response</span></div><p class="muted">Retries do not change first-try accuracy. Skipped questions count toward total questions and reduce accuracy.</p><div class="actions"><button class="primary" id="again">Practise again</button>${wrong.length?'<button id="retry">Retry incorrect questions</button>':''}<a class="button" href="#settings/${s.skill}">Change settings</a></div></section>${wrong.length?`<section class="panel"><h2>Worth another look</h2><div class="review-list">${wrong.map(r=>`<div><span>${esc(r.question.prompt)}</span><strong>${answerText(r.question)}</strong></div>`).join('')}</div></section>`:''}<div class="actions"><a class="button" href="#skills">Select another skill</a><a class="quiet button" href="#home">Return home</a></div>${!storageAvailable?'<p role="alert">Progress could not be saved to this browser. Keep this tab open to retain this visit’s results.</p>':''}`;
- document.querySelector('#again').onclick=()=>start(s.skill,s.settings);document.querySelector('#retry')?.addEventListener('click',()=>start(s.skill,{...s.settings,count:10,review:true},wrong.map(r=>r.question)));}
-function activity(){app.innerHTML=`${heading('YOUR ACTIVITY','Consistency, over time.','Your practice stays in this browser, on this device.')}${statsMarkup(aggregate())}<section class="panel"><h2>By skill</h2><div class="skill-stats">${skills.map(s=>{const a=aggregate(s.id);return `<a href="#settings/${s.id}"><span>${s.name}<small>${a.sessions} sessions · ${a.attempts} questions</small></span><strong>${a.attempts?`${a.accuracy}%`:'—'}</strong></a>`;}).join('')}</div></section><section class="panel"><h2>Recent sessions</h2>${data.sessions.length?`<div class="history-list">${[...data.sessions].reverse().slice(0,30).map(s=>`<button data-session="${s.id}"><span>${getSkill(s.skill)?.name||s.skill}<small>${new Date(s.date).toLocaleString()}</small></span><span>${s.records.length} questions · ${time(s.duration)}</span></button>`).join('')}</div>`:'<div class="empty"><p>A fresh start.</p><p class="muted">Your first session will appear here.</p><a class="button primary" href="#skills">Find a drill</a></div>'}</section>`;document.querySelectorAll('[data-session]').forEach(el=>el.onclick=()=>{lastSummary=data.sessions.find(s=>String(s.id)===el.dataset.session);location.hash='summary';});}
-function route(){if(session)finish(false);const [page,id]=location.hash.slice(1).split('/');document.body.classList.remove('practising');if(page==='settings')settings(id);else if(page==='skills')skillList();else if(page==='history')activity();else if(page==='summary')summary(lastSummary);else home();window.scrollTo(0,0);}
-window.addEventListener('hashchange',route);
-window.addEventListener('keydown',e=>{const t=session;if(!t||e.ctrlKey||e.metaKey||e.altKey)return;const key=e.key.toLowerCase();if(key==='escape'){e.preventDefault();togglePause();return;}if(t.paused)return;if(key==='s'){e.preventDefault();skip();}else if(key==='r'){e.preventDefault();reveal();}else if(e.code==='Space'&&t.revealed){e.preventDefault();completeQuestion();}else if(['boolean','rapid'].includes(t.q.format)&&['y','n'].includes(key)){e.preventDefault();submit(key==='y');}else if(['choice','multi'].includes(t.q.format)&&/^[1-9]$/.test(key)){e.preventDefault();choose(Number(key)-1);}else if(key==='enter'&&t.q.format==='multi'&&(e.target.closest('#answer-form')||e.target===document.body)){e.preventDefault();submit(t.selected);}});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&session&&!session.paused)togglePause();});
-window.addEventListener('pagehide',()=>{if(session)finish(false);});
-setInterval(()=>{if(!session)return;tick();const t=session;document.querySelector('#elapsed').textContent=time(t.elapsed);if(t.paused)return;if(t.settings.duration&&t.elapsed>=t.settings.duration*60000){finish();return;}if(t.settings.questionTimer){document.querySelector('#question-time').textContent=`${Math.max(0,Math.ceil(t.settings.questionTimer-t.qElapsed/1000))}s remaining`;if(t.qElapsed>=t.settings.questionTimer*1000&&!t.revealed&&!t.locked)reveal(true);}},100);
+
+function home() {
+  const last = getSkill(data.lastSkill) || skills[0];
+  const selection = selectionFor(TOPIC);
+  const invalid = validateSelection(selection);
+  app.innerHTML = `${heading('YOUR DAILY PRACTICE', 'Small drills.<br>Lasting fluency.', 'One skill at a time. Find your rhythm, sharpen your instincts, and keep going.')}
+    <section class="hero-card"><div><span class="eyebrow">PICK UP YOUR PRACTICE</span><h2>${last.name}</h2><p>${last.description}</p>
+      <p class="muted">${invalid ? 'Choose your facts before practising.' : describeSelection(selection).short}</p>
+      <div class="actions"><button class="primary" id="quick">Start practising</button><a class="button" href="#skills">Choose facts</a></div>
+    </div><div class="hero-equation" aria-hidden="true">${esc(last.example)}</div></section>
+    ${statsMarkup(aggregate())}
+    <div class="section-title"><h2>Your practice space</h2><span>01 topic · 09 skills</span></div>
+    <a class="topic-card" href="#skills"><div class="topic-symbol">÷</div><div><span class="eyebrow">NUMBER FUNDAMENTALS</span><h2>HCF &amp; LCM</h2><p>Start with the foundations: multiplication, division, factors and multiples.</p><span class="text-link">Explore 9 foundational drills</span></div></a>
+    ${storageAvailable ? '' : '<p role="status">Browser storage is unavailable. Progress will last only for this visit.</p>'}`;
+  $('#quick').onclick = () => {
+    if (start(last.id)) location.hash = 'skills';
+  };
+}
+
+function skillList() {
+  app.innerHTML = `${heading('HCF &amp; LCM / FOUNDATIONAL SKILLS', 'Build your foundations.', 'Choose your facts once, then practise them from every angle.')}
+    ${selectionPanelMarkup(TOPIC)}
+    <div class="list-actions"><a class="button" href="#facts">Fact performance</a></div>
+    <div class="skill-grid">${skills.map(s => {
+      const stats = aggregate(s.id);
+      const settings = settingsFor(s, data.settings[s.id]);
+      const reviewing = settings.review && missedFor(s.id).length;
+      return `<article class="skill-card">
+        <div class="card-top"><span class="skill-icon">${s.icon}</span><span>${stats.attempts ? `${stats.accuracy}% accuracy` : 'Ready to practise'}</span></div>
+        <h2>${s.name}</h2><p>${s.description}</p>
+        <div class="example">${esc(s.example)}</div>
+        ${reviewing ? `<small>Set to review ${missedFor(s.id).length} missed questions</small>` : ''}
+        <div class="card-actions"><button class="primary" data-start="${s.id}" data-reviewing="${reviewing ? 1 : ''}">Start practice</button><a class="button" href="#settings/${s.id}" aria-label="${s.name} settings">Settings</a></div>
+      </article>`;
+    }).join('')}</div>`;
+  $$('[data-start]').forEach(button => (button.onclick = () => start(button.dataset.start)));
+  // Review sessions use saved questions, so they do not need a valid selection.
+  bindSelectionPanel(TOPIC, error => $$('[data-start]').forEach(button => (button.disabled = Boolean(error) && !button.dataset.reviewing)));
+}
+
+function settingsPage(id) {
+  const skill = getSkill(id);
+  if (!skill) {
+    location.hash = 'skills';
+    return;
+  }
+  const s = settingsFor(skill, data.settings[id]);
+  const missed = missedFor(id).length;
+  const selection = selectionFor(TOPIC);
+  const invalid = validateSelection(selection);
+  app.innerHTML = `<a class="back" href="#skills">All foundational skills</a>
+    ${heading('EXERCISE SETTINGS', skill.name, skill.description)}
+    <form id="settings-form" novalidate><div class="settings-layout">
+      <section class="panel"><h2>Make it your practice.</h2><div class="form-grid">
+        <label>Exercise format<select name="format">${formatChoices(skill).map(v => option(v, formats[v], s.format)).join('')}</select>
+          ${skill.id === 'rules' ? '<small>Rule steps apply to tables 2, 3, 4, 5, 8, 9, 10 and 11. Other tables stay Yes / No.</small>' : ''}</label>
+        ${skill.option ? `<label>${skill.option.label}<select name="${skill.option.key}">${Object.entries(skill.option.values).map(([v, l]) => option(v, l, s[skill.option.key])).join('')}</select></label>` : ''}
+      </div></section>
+      <aside class="panel session-panel"><span class="eyebrow">YOUR FACTS</span>
+        <p>${invalid ? esc(invalid) : describeSelection(selection).short}</p>
+        <p><a class="text-link" href="#skills">Change selection</a></p>
+        <label>Time limit<select name="duration">${DURATIONS.map(v => option(v, v ? `${v} minutes` : 'Unlimited', s.duration)).join('')}</select></label>
+        <button class="primary wide" type="submit">Start practice</button>
+        <p class="form-error" id="settings-error" role="alert"></p>
+      </aside>
+      <section class="panel"><h2>Rhythm &amp; review</h2><div class="form-grid">
+        <label>Question timer (seconds)<input name="questionTimer" type="number" min="0" max="300" value="${s.questionTimer}"><small>0 turns the timer off.</small></label>
+        <label>Feedback duration (milliseconds)<input name="feedback" type="number" min="0" max="1500" step="10" value="${s.feedback}"></label>
+      </div>
+        <label class="check"><input name="repeat" type="checkbox" ${s.repeat ? 'checked' : ''}> Repeat missed questions at the end of each round</label>
+        <label class="check"><input name="review" type="checkbox" ${s.review && missed ? 'checked' : ''} ${missed ? '' : 'disabled'}> Practise previously incorrect questions only (${missed})</label>
+      </section>
+    </div></form>`;
+  const form = $('#settings-form');
+  const read = () => {
+    const values = new FormData(form);
+    const next = { ...s };
+    for (const [key, value] of values) next[key] = ['duration', 'questionTimer', 'feedback'].includes(key) ? (value === '' ? NaN : Number(value)) : value;
+    next.repeat = values.has('repeat');
+    next.review = values.has('review');
+    const error = validateSettings(skill, next);
+    $('#settings-error').textContent = error;
+    if (!error) {
+      data.settings[id] = { ...data.settings[id], ...next };
+      save();
+    }
+    return { next, error };
+  };
+  form.oninput = read;
+  form.onsubmit = e => {
+    e.preventDefault();
+    const { next, error } = read();
+    if (!error) $('#settings-error').textContent = start(id, { settings: next });
+  };
+}
+
+function summary(s) {
+  if (!s) {
+    home();
+    return;
+  }
+  const skill = getSkill(s.skill);
+  const totals = sessionTotals(s);
+  const missed = sessionMissed(s);
+  const average = totals.timed ? totals.ms / totals.timed : null;
+  app.innerHTML = `${heading('SESSION COMPLETE', 'Practice adds up.', skill.name)}
+    ${statsMarkup({ attempts: totals.attempts, accuracy: totals.attempts ? Math.round((totals.correct / totals.attempts) * 100) : 0, best: s.best, duration: s.duration })}
+    <section class="panel summary-panel"><h2>Your session, at a glance.</h2>
+      <div class="summary-values"><span><b>${totals.correct}</b> first-try correct</span><span><b>${totals.incorrect}</b> incorrect</span><span><b>${totals.skipped}</b> skipped</span><span><b>${seconds(average)}</b> average response</span></div>
+      <p class="muted">Retries do not change first-try accuracy. Skipped questions count toward total questions and reduce accuracy.</p>
+      <div class="actions"><button class="primary" id="again">Practise again</button>${missed.length ? '<button id="retry">Retry incorrect questions</button>' : ''}<a class="button" href="#facts">Fact performance</a><a class="button" href="#settings/${skill.id}">Change settings</a></div>
+      <p class="form-error" id="summary-error" role="alert"></p>
+    </section>
+    ${missed.length ? `<section class="panel"><h2>Worth another look</h2><div class="review-list">${missed.map(q => `<div><span>${esc(q.prompt)}</span><strong>${answerText(q)}</strong></div>`).join('')}</div></section>` : ''}
+    <div class="actions"><a class="button" href="#skills">Select another skill</a><a class="quiet button" href="#home">Return home</a></div>
+    ${storageAvailable ? '' : '<p role="alert">Progress could not be saved to this browser. Keep this tab open to retain this visit’s results.</p>'}`;
+  // Sessions saved by the previous version have no selection; they use the current one.
+  const replay = extra => {
+    $('#summary-error').textContent = start(s.skill, { settings: settingsFor(skill, s.settings), selection: s.selection, ...extra });
+  };
+  $('#again').onclick = () => replay();
+  $('#retry')?.addEventListener('click', () => replay({ questions: missed }));
+}
+
+function activity() {
+  app.innerHTML = `${heading('YOUR ACTIVITY', 'Consistency, over time.', 'Your practice stays in this browser, on this device.')}
+    ${statsMarkup(aggregate())}
+    <div class="list-actions"><a class="button" href="#facts">Fact performance</a></div>
+    <section class="panel"><h2>By skill</h2><div class="skill-stats">${skills.map(s => {
+      const a = aggregate(s.id);
+      return `<a href="#settings/${s.id}"><span>${s.name}<small>${a.sessions} sessions · ${a.attempts} questions</small></span><strong>${a.attempts ? `${a.accuracy}%` : '—'}</strong></a>`;
+    }).join('')}</div></section>
+    <section class="panel"><h2>Recent sessions</h2>${data.sessions.length
+      ? `<div class="history-list">${[...data.sessions].reverse().slice(0, 30).map(s => `<button data-session="${s.id}"><span>${getSkill(s.skill)?.name || s.skill}<small>${new Date(s.date).toLocaleString()}</small></span><span>${sessionTotals(s).attempts} questions · ${time(s.duration)}</span></button>`).join('')}</div>`
+      : '<div class="empty"><p>A fresh start.</p><p class="muted">Your first session will appear here.</p><a class="button primary" href="#skills">Find a drill</a></div>'}</section>`;
+  $$('[data-session]').forEach(el => (el.onclick = () => {
+    lastSummary = data.sessions.find(s => String(s.id) === el.dataset.session);
+    location.hash = 'summary';
+  }));
+}
+
+function route() {
+  if (sessionActive()) finishSession(false);
+  const [page, id] = location.hash.slice(1).split('/');
+  const pages = {
+    skills: skillList,
+    settings: () => settingsPage(id),
+    history: activity,
+    summary: () => summary(lastSummary),
+    facts: factPerformance,
+    fact: () => factDetail(decodeURIComponent(id || ''))
+  };
+  (pages[page] || home)();
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener('hashchange', route);
 route();

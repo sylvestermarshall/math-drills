@@ -1,7 +1,46 @@
-const KEY='math-drills-v1';
-const blank=()=>({version:1,settings:{},sessions:[],incorrect:{},theme:'light',lastSkill:'multiplication'});
-export let storageAvailable=true;
-export function load() { try {const value=JSON.parse(localStorage.getItem(KEY)); if(!value||value.version!==1)return blank();return {...blank(),...value};}catch{storageAvailable=false;return blank();} }
-export const data=load();
-export function save() {try {localStorage.setItem(KEY,JSON.stringify(data));storageAvailable=true;}catch{storageAvailable=false;} }
-export function aggregate(id) { const sessions=data.sessions.filter(s=>!id||s.skill===id);const records=sessions.flatMap(s=>s.records);const times=records.filter(r=>!r.skipped).map(r=>r.ms);return {sessions:sessions.length,attempts:records.length,correct:records.filter(r=>r.correct).length,incorrect:records.filter(r=>!r.correct&&!r.skipped).length,skipped:records.filter(r=>r.skipped).length,accuracy:records.length?Math.round(records.filter(r=>r.correct).length/records.length*100):0,average:times.length?times.reduce((a,b)=>a+b,0)/times.length:0,fastest:times.length?Math.min(...times):0,best:Math.max(0,...sessions.map(s=>s.best)),duration:sessions.reduce((a,s)=>a+s.duration,0),last:sessions.at(-1)?.date}; }
+import { defaultSelection } from './facts.js';
+import { aggregateSessions, importHistory } from './stats.js';
+
+// The key and version are unchanged: new fields are only ever added, so existing data
+// loads as it is, and an older copy of the app would not discard it.
+const KEY = 'math-drills-v1';
+const blank = () => ({ version: 1, settings: {}, sessions: [], incorrect: {}, theme: 'light', lastSkill: 'multiplication', selections: {}, facts: {}, factsImported: false });
+
+export let storageAvailable = true;
+
+export function load() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(KEY);
+    if (raw === null) return blank();
+    const value = JSON.parse(raw);
+    if (value?.version === 1) return { ...blank(), ...value };
+  } catch {
+    storageAvailable = false;
+  }
+  // Keep a copy of anything unreadable before it can be overwritten.
+  try {
+    if (raw !== null) localStorage.setItem(`${KEY}-unreadable`, raw);
+  } catch {
+    storageAvailable = false;
+  }
+  return blank();
+}
+
+export const data = load();
+
+export function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(data));
+    storageAvailable = true;
+  } catch {
+    storageAvailable = false;
+  }
+}
+
+if (importHistory(data) && data.sessions.length) save();
+
+// Shared practice configuration, one per topic.
+export const selectionFor = topic => ({ ...defaultSelection(), ...data.selections[topic] });
+
+export const aggregate = skill => aggregateSessions(data.sessions.filter(s => !skill || s.skill === skill));
