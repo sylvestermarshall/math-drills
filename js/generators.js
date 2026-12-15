@@ -4,6 +4,13 @@ import { pick, shuffle, factors, divisible } from './math.js';
 import { getSkill } from './skills.js';
 import { sampleNumber, feasibleDivisors } from './numbers.js';
 import { randomInt } from './math.js';
+import { inRepo, relId, famId } from './mastery/families.js';
+
+// Set by the app: tells the generators which question directions the user excluded.
+let excluded = () => false;
+export const setExclusionCheck = fn => (excluded = fn);
+// Which relationship of the 20 × 20 repository a question belongs to (null outside it).
+const rel = (type, a, b) => (inRepo(a, b) ? relId(type, a, b) : undefined);
 
 const show = n => n.toLocaleString('en-US');
 
@@ -76,15 +83,16 @@ function allFactors(value, hints = []) {
 const generators = {
   multiplication(fact, { format }) {
     const { table: a, multiplier: b, product } = fact;
-    const q = { prompt: `${a} × ${b} = ${format === 'blank' ? '___' : '?'}`, answer: product };
+    const q = { prompt: `${a} × ${b} = ${format === 'blank' ? '___' : '?'}`, answer: product, rel: rel('M', a, b) };
     if (format === 'choice') q.options = choices(product, [product - a, product + a, product - b, product + b, product - 10, product + 10]);
     return q;
   },
 
   division(fact, { format, settings }) {
-    const direction = settings.direction === 'both' ? pick(['table', 'multiplier']) : settings.direction;
+    const open = ['table', 'multiplier'].filter(d => !excluded(d === 'table' ? rel('D', fact.table, fact.multiplier) : rel('D', fact.multiplier, fact.table)));
+    const direction = settings.direction === 'both' ? pick(open.length ? open : ['table', 'multiplier']) : settings.direction;
     const [divisor, quotient] = direction === 'multiplier' ? [fact.multiplier, fact.table] : [fact.table, fact.multiplier];
-    const q = { prompt: `${show(fact.product)} ÷ ${divisor} = ?`, answer: quotient };
+    const q = { prompt: `${show(fact.product)} ÷ ${divisor} = ?`, answer: quotient, rel: rel('D', divisor, quotient) };
     if (format === 'choice') q.options = choices(quotient, near(quotient, [1, 2, 3]));
     return q;
   },
@@ -126,10 +134,11 @@ const generators = {
   },
 
   pairs(fact, { format, settings }) {
-    const missing = settings.missing === 'both' ? pick(['multiplier', 'table']) : settings.missing;
+    const open = ['multiplier', 'table'].filter(d => !excluded(rel(d === 'table' ? 'G' : 'F', fact.table, fact.multiplier)));
+    const missing = settings.missing === 'both' ? pick(open.length ? open : ['multiplier', 'table']) : settings.missing;
     const answer = missing === 'table' ? fact.table : fact.multiplier;
     const prompt = missing === 'table' ? `___ × ${fact.multiplier} = ${show(fact.product)}` : `${fact.table} × ___ = ${show(fact.product)}`;
-    const q = { prompt, answer };
+    const q = { prompt, answer, rel: rel(missing === 'table' ? 'G' : 'F', fact.table, fact.multiplier) };
     if (format === 'choice') q.options = choices(answer, near(answer, [1, 2, 3]));
     return q;
   }
@@ -143,6 +152,10 @@ export function buildQuestion(skillId, fact, settings, truth = Math.random() < 0
   const format = settings.format === 'mixed' ? pick(skill.formats) : settings.format;
   const usableTruth = truth || !canBeFalse(skillId)(fact);
   const q = { skill: skillId, factId: fact.id, format: format === 'steps' ? 'boolean' : format, ...generators[skillId](fact, { format, truth: usableTruth, settings }) };
+  // Recognition and find-multiples questions only count (as supplementary evidence) when the statement is true.
+  if (['divisibility', 'factors', 'multiples', 'find-multiples'].includes(skillId) && inRepo(fact.table, fact.multiplier) && (skillId === 'find-multiples' || q.answer === true)) {
+    q.supp = { skill: skillId, fam: famId(fact.table, fact.multiplier) };
+  }
   q.key = JSON.stringify([q.steps ? 'steps' : '', q.prompt, q.answer]);
   return q;
 }

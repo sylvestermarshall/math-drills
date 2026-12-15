@@ -1,5 +1,5 @@
 // The practice session: scheduling, answering, timing and saving.
-import { getSkill } from './skills.js';
+import { getSkill, settingsFor } from './skills.js';
 import { buildFacts, factFromId } from './facts.js';
 import { buildQuestion, freshNumberQuestion, canBeFalse, isCorrect, answerText } from './generators.js';
 import { createScheduler, createTruthPlanner } from './scheduler.js';
@@ -7,14 +7,48 @@ import { applyAttempt, factIdOfSavedQuestion } from './stats.js';
 import { data, save } from './storage.js';
 import { app, $, $$, esc, time } from './ui.js';
 import { openRulesGuide, bookIcon } from './views/rulesGuide.js';
+import { noteAttempt, M } from './mastery/runtime.js';
+import { factExcluded } from './mastery/prefs.js';
+import { defaultSelection } from './facts.js';
 
 let session = null;
 
 export const sessionActive = () => Boolean(session);
 
-// `source` says where questions come from: facts (a selection) or numbers (a local configuration).
-// `questions` replays saved questions instead (review).
-export function startSession({ skill, settings, source, questions, onceThrough, onFinish }) {
+const newId = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const QUEUE_SETTINGS = { duration: 0, repeat: false, questionTimer: 0 };
+
+// Facts an exercise may use once the user's exclusions are applied.
+export const eligibleFacts = (skill, settings, selection) => buildFacts(selection).filter(f => !factExcluded(M(), skill, f, settings));
+
+// Three kinds of session share this screen:
+//  - an exercise: `source` says where questions come from (facts, or a local number configuration)
+//  - a review: `questions` replays saved questions
+//  - a queue (Smart Practice, Study Mode, Focus recall): `queue` is a list of { q, b } questions, `blocks` the exercises behind them
+export function startSession({ skill, settings, source, questions, onceThrough, onFinish, queue, blocks, mode, title, pos = 0, records = [], elapsed = 0, id, auto = true, persist, visibleTimer = false }) {
+  if (queue) {
+    session = {
+      id: id || newId(), mode: mode || 'queue', title, queue, blocks, pos, auto, persist, visibleTimer, onFinish, skill: blocks[0]?.skill, settings: QUEUE_SETTINGS, cfg: QUEUE_SETTINGS,
+      scheduler: { total: queue.length }, review: false, recent: [],
+      records: [...records], correct: 0, incorrect: 0, streak: 0, best: 0, elapsed, qElapsed: 0,
+      lastTick: performance.now(), paused: false, held: false, revealed: false, record: null, selected: [], step: 0, assisted: false
+    };
+    // Restored answers rebuild the running totals.
+    for (const r of records) {
+      if (r.correct) {
+        session.correct++;
+        session.streak++;
+        session.best = Math.max(session.best, session.streak);
+      } else {
+        if (!r.skipped) session.incorrect++;
+        session.streak = 0;
+      }
+    }
+    history.replaceState(null, '', '#practice');
+    nextQuestion();
+    window.scrollTo(0, 0);
+    return;
+  }
   const recognition = getSkill(skill).kind === 'recognition' && skill !== 'all-factors';
   let scheduler;
   if (questions) {
@@ -27,16 +61,17 @@ export function startSession({ skill, settings, source, questions, onceThrough, 
   } else {
     const { selection } = source;
     scheduler = createScheduler({
-      items: buildFacts(selection),
+      items: eligibleFacts(skill, settings, selection),
       order: selection.order,
       rounds: selection.rounds,
       planRound: getSkill(skill).kind === 'recognition' ? createTruthPlanner(canBeFalse(skill)) : undefined
     });
   }
   session = {
+    id: newId(), mode: questions ? 'review' : 'manual', cfg: settings,
     skill, settings, source, scheduler, onFinish, review: Boolean(questions), recent: [],
     records: [], correct: 0, incorrect: 0, streak: 0, best: 0, elapsed: 0, qElapsed: 0,
-    lastTick: performance.now(), paused: false, revealed: false, record: null, selected: [], step: 0
+    lastTick: performance.now(), paused: false, held: false, revealed: false, record: null, selected: [], step: 0, assisted: false
   };
   history.replaceState(null, '', '#practice');
   nextQuestion();
@@ -45,12 +80,16 @@ export function startSession({ skill, settings, source, questions, onceThrough, 
 
 function nextQuestion() {
   const t = session;
+  if (t.queue) {
+    nextQueued();
+    return;
+  }
   const entry = t.scheduler.next();
   if (!entry) {
     finishSession();
     return;
   }
-  Object.assign(t, { entry, revealed: false, record: null, selected: [], qElapsed: 0, step: 0 });
+  Object.assign(t, { entry, revealed: false, record: null, selected: [], qElapsed: 0, step: 0, assisted: false });
   if (entry.extra) t.q = structuredClone(entry.question);
   else if (t.review) t.q = structuredClone(entry.item);
   else if (t.source.kind === 'numbers') t.q = numberQuestion(t, entry.truth);
@@ -58,6 +97,68 @@ function nextQuestion() {
   render();
   // Timing starts once the question is on screen and can be answered.
   t.lastTick = performance.now();
+}
+
+function nextQueued() {
+  const t = session;
+  const item = t.queue[t.pos];
+  if (!item) {
+    finishSession();
+    return;
+  }
+  const previous = t.block;
+  const block = t.blocks[item.b];
+  Object.assign(t, { entry: { extra: false, position: t.pos + 1, item: item.q }, revealed: false, record: null, selected: [], qElapsed: 0, step: 0, assisted: false, block: item.b });
+  t.q = structuredClone(item.q);
+  t.cfg = { ...QUEUE_SETTINGS, questionTimer: block.settings?.questionTimer || 0 };
+  t.transition = previous !== undefined && previous !== item.b ? blockSummary(previous, item.b) : null;
+  t.persist?.(snapshot(t));
+  render();
+  if (t.transition) showTransition();
+  t.lastTick = performance.now();
+}
+
+const blockQuestions = b => session.queue.filter(item => item.b === b).length;
+const blockPosition = () => session.queue.slice(0, session.pos + 1).filter(item => item.b === session.block).length;
+
+function blockSummary(done, next) {
+  const t = session;
+  const mine = t.records.filter(r => r.b === done && !r.skipped);
+  return { name: t.blocks[done].name, correct: mine.filter(r => r.correct).length, total: mine.length, next: t.blocks[next].name };
+}
+
+// What a saved Study Mode session needs to come back exactly where it stopped.
+// A question that already has its first answer recorded is not asked again after a restore.
+export const snapshot = t => ({ id: t.id, pos: t.record ? t.pos + 1 : t.pos, records: t.records, elapsed: Math.round(t.elapsed) });
+
+function showTransition() {
+  const t = session;
+  const { name, correct, total, next } = t.transition;
+  const text = `<strong>${esc(name)} completed</strong><span>${correct}/${total} correct</span><span>Next: ${esc(next)}</span>`;
+  if (t.auto !== false) {
+    // A short note, not a page: practice carries straight on.
+    const note = document.createElement('div');
+    note.className = 'transition-note';
+    note.setAttribute('role', 'status');
+    note.innerHTML = text;
+    $('.question-area').prepend(note);
+    setTimeout(() => note.remove(), 4500);
+    return;
+  }
+  t.held = true;
+  $('#exercise').innerHTML = `<div class="transition-panel"><p class="eyebrow">EXERCISE COMPLETE</p><div class="transition-text">${text}</div><button class="primary" id="go-on">Continue <kbd>Enter</kbd></button></div>`;
+  $('#hint').textContent = 'Take a breath, then continue when you are ready.';
+  $('#go-on').onclick = continueAfterTransition;
+  $('#go-on').focus();
+}
+
+function continueAfterTransition() {
+  const t = session;
+  if (!t?.held || !t.transition) return;
+  t.held = false;
+  t.lastTick = performance.now();
+  t.transition = null;
+  renderExercise();
 }
 
 function numberQuestion(t, truth) {
@@ -79,6 +180,7 @@ const currentPrompt = () => session.q.steps?.[session.step].prompt ?? session.q.
 
 function progressText() {
   const { scheduler, entry } = session;
+  if (session.queue) return session.mode === 'study' ? `Overall ${session.pos + 1} of ${scheduler.total}` : `${session.pos + 1} / ${scheduler.total}`;
   if (entry.extra) return 'Repeating a missed question';
   if (session.review || session.source.kind === 'numbers') return `${entry.position}${scheduler.total ? ` / ${scheduler.total}` : ' · Unlimited'}`;
   const rounds = session.source.selection.rounds;
@@ -99,10 +201,13 @@ function render() {
   const t = session;
   const total = t.scheduler.total;
   const done = total ? Math.max(0, t.entry.position - (t.entry.extra ? 0 : 1)) / total : 0;
-  app.innerHTML = `<div class="practice-top"><div><p class="eyebrow">FOCUSED PRACTICE</p><h2>${getSkill(t.skill).name}</h2></div>
-      <div class="actions">${t.skill === 'rules' ? `<button id="rules-tips">${bookIcon} Rules &amp; Tips</button>` : ''}<button id="pause">Pause <kbd>Esc</kbd></button><button id="end">End session</button></div></div>
+  const skill = getSkill(t.q.skill || t.skill);
+  const head = t.queue ? queueHead(t, skill) : `<p class="eyebrow">FOCUSED PRACTICE</p><h2>${skill.name}</h2>`;
+  const hideClock = t.mode === 'smart' && !t.visibleTimer;
+  app.innerHTML = `<div class="practice-top"><div>${head}</div>
+      <div class="actions">${(t.queue ? t.q.skill : t.skill) === 'rules' ? `<button id="rules-tips">${bookIcon} Rules &amp; Tips</button>` : ''}${t.mode === 'study' ? '<button id="skip-exercise">Skip exercise</button>' : ''}<button id="pause">Pause <kbd>Esc</kbd></button><button id="end">End session</button></div></div>
     <div class="progress-track"><div style="width:${done * 100}%"></div></div>
-    <div class="practice-metrics"><span><b id="correct-count">${t.correct}</b> correct</span><span><b id="incorrect-count">${t.incorrect}</b> incorrect</span><span><b id="streak-count">${t.streak}</b> streak</span><span class="push">${progressText()}</span><span id="elapsed">${time(t.elapsed)}</span></div>
+    <div class="practice-metrics"><span><b id="correct-count">${t.correct}</b> correct</span><span><b id="incorrect-count">${t.incorrect}</b> incorrect</span><span><b id="streak-count">${t.streak}</b> streak</span><span class="push">${progressText()}</span><span id="elapsed" ${hideClock ? 'hidden' : ''}>${time(t.elapsed)}</span></div>
     <section class="question-area"><div id="exercise"></div>
       <div class="pause-message"><h1>Take a breath.</h1><p>Your timer is paused.</p><button class="primary" id="resume">Resume practice</button></div></section>
     <div class="keyboard-note" id="hint"></div>`;
@@ -110,7 +215,30 @@ function render() {
   $('#pause').onclick = togglePause;
   $('#resume').onclick = togglePause;
   $('#end').onclick = () => finishSession();
+  $('#skip-exercise')?.addEventListener('click', skipExercise);
   renderExercise();
+}
+
+function queueHead(t, skill) {
+  if (t.mode === 'study') {
+    return `<p class="eyebrow">STUDY MODE</p><h2>${skill.name}</h2><p class="muted study-sub">Exercise ${t.block + 1} of ${t.blocks.length} · Question ${blockPosition()} of ${blockQuestions(t.block)}</p>`;
+  }
+  if (t.mode === 'smart') return `<p class="eyebrow">SMART PRACTICE</p><h2>${esc(t.title || 'Today’s practice')}</h2>`;
+  return `<p class="eyebrow">${esc((t.mode || 'PRACTICE').toUpperCase())}</p><h2>${esc(t.title || skill.name)}</h2>`;
+}
+
+function skipExercise() {
+  const t = session;
+  if (!t || t.mode !== 'study' || t.paused || t.held) return;
+  tick();
+  const next = t.queue.findIndex((item, i) => i > t.pos && item.b !== t.block);
+  if (next < 0) {
+    t.pos = t.queue.length;
+    finishSession();
+    return;
+  }
+  t.pos = next;
+  nextQuestion();
 }
 
 function renderExercise() {
@@ -118,7 +246,7 @@ function renderExercise() {
   $('#exercise').innerHTML = `<p class="eyebrow">${eyebrow()}</p><h1 class="question">${esc(currentPrompt())}</h1>
     <form id="answer-form" autocomplete="off"><div class="answer-controls">${controls(type)}</div>${type === 'multi' ? '<button class="primary" type="submit">Check selection <kbd>Enter</kbd></button>' : ''}</form>
     <div id="feedback" class="feedback" role="status" aria-live="polite"></div>
-    <div class="question-actions"><button id="skip" class="quiet">Skip <kbd>S</kbd></button><button id="reveal" class="quiet">Reveal answer <kbd>R</kbd></button></div>
+    <div class="question-actions"><button id="skip" class="quiet">Skip <kbd>S</kbd></button><button id="reveal" class="quiet" ${session.mode === 'focus' && !session.record ? 'disabled' : ''}>Reveal answer <kbd>R</kbd></button></div>
     <div id="question-time" class="muted"></div>`;
   $('#hint').textContent = `${HINTS[type]} · Esc to pause`;
   $('#skip').onclick = skip;
@@ -223,8 +351,11 @@ function tick() {
 function record({ correct = false, skipped = false, revealed = false, answered = false }) {
   const t = session;
   if (t.record) return;
-  t.record = { question: structuredClone(t.q), correct, skipped, revealed, answered, ms: Math.round(t.qElapsed), retries: 0, at: new Date().toISOString() };
+  t.record = { question: structuredClone(t.q), correct, skipped, revealed, answered, ms: Math.round(t.qElapsed), retries: 0, at: new Date().toISOString(), b: t.block, assisted: Boolean(revealed || t.assisted) };
   t.records.push(t.record);
+  // One attempt per question: the first answer counts towards mastery, never a retry.
+  if (!skipped) noteAttempt({ id: `${t.id}:${t.records.length}`, q: t.q, ok: correct, ms: answered ? t.record.ms : null, assisted: t.record.assisted, session: t.id });
+  t.persist?.(snapshot(t));
   if (correct) {
     t.correct++;
     t.streak++;
@@ -252,6 +383,7 @@ function submit(value) {
   if (!isCorrect({ answer: expectedAnswer() }, value)) {
     if (t.record) t.record.retries++;
     else record({ answered: true });
+    $('#reveal')?.removeAttribute('disabled');
     feedback('Not quite. Try again.', 'error');
     $('#answer')?.select();
     return;
@@ -272,6 +404,11 @@ function submit(value) {
 function completeQuestion() {
   const t = session;
   if (!t) return;
+  if (t.queue) {
+    t.pos++;
+    nextQuestion();
+    return;
+  }
   if (t.settings.repeat && t.record && !t.record.correct && !t.record.skipped && !t.review) {
     t.scheduler.addExtra(structuredClone(t.q), t.q.factId);
   }
@@ -287,6 +424,7 @@ function skip() {
 
 function reveal(timedOut = false) {
   if (!session || session.paused || session.revealed) return;
+  if (session.mode === 'focus' && !session.record && !timedOut) return;
   tick();
   record({ revealed: true });
   session.record.revealed = true;
@@ -321,6 +459,7 @@ function openGuide() {
   if (!t) return;
   tick();
   t.held = true;
+  t.assisted = true;
   const { d, value } = t.q.data || {};
   openRulesGuide({
     divisor: d,
@@ -343,63 +482,103 @@ function togglePause() {
   if (!session.paused) focusAnswer();
 }
 
+// Saves what a session taught the older statistics: one entry per exercise, so a mixed session
+// (Smart Practice, Study Mode) shows up under each exercise it practised.
 function saveResult(t) {
-  const missed = new Map();
-  const timed = t.records.filter(r => r.answered);
+  const groups = new Map();
   for (const r of t.records) {
+    const skill = r.question.skill || t.skill;
+    if (!groups.has(skill)) groups.set(skill, []);
+    groups.get(skill).push(r);
+  }
+  if (!groups.size && !t.queue) groups.set(t.skill, []);
+  return [...groups].map(([skill, records]) => saveGroup(t, skill, records));
+}
+
+function saveGroup(t, skillId, records) {
+  const missed = new Map();
+  const timed = records.filter(r => r.answered);
+  for (const r of records) {
     const q = r.question;
     if (!r.correct && !r.skipped) missed.set(q.key, q);
     const id = factIdOfSavedQuestion(q);
     if (!id || !factFromId(id)) continue;
     applyAttempt(data.facts, {
-      factId: id, skill: t.skill, prompt: q.prompt,
+      factId: id, skill: skillId, prompt: q.prompt,
       expected: typeof q.answer === 'boolean' ? q.answer : undefined,
       correct: r.correct, skipped: r.skipped, revealed: r.revealed, answered: r.answered,
       ms: r.ms, retries: r.retries, solvedMs: r.solvedMs, at: r.at
     });
   }
+  let settings = t.settings;
+  let source = t.source;
+  let duration = Math.round(t.elapsed);
+  let best = t.best;
+  if (t.queue) {
+    const block = t.blocks.find(b => b.skill === skillId);
+    settings = block?.settings || settingsFor(getSkill(skillId), {});
+    // Practising again from Activity replays the facts this session asked about.
+    const factIds = [...new Set(records.map(r => r.question.factId).filter(Boolean))];
+    source = block?.source || { scope: 'global', kind: 'facts', skill: skillId, selection: { ...defaultSelection(), factIds } };
+    duration = records.reduce((sum, r) => sum + (r.ms || 0), 0);
+    let run = 0;
+    best = 0;
+    for (const r of records) {
+      run = r.correct ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
+  }
   // Sessions keep totals and missed questions only, so heavy drilling stays within storage limits.
   const result = {
-    id: Date.now(),
+    id: Date.now() + Math.floor(Math.random() * 1000),
     date: new Date().toISOString(),
-    skill: t.skill,
+    skill: skillId,
     // Left empty so that the previous version of the app can still read this data after a rollback.
     records: [],
     totals: {
-      attempts: t.records.length,
-      correct: t.records.filter(r => r.correct).length,
-      incorrect: t.records.filter(r => !r.correct && !r.skipped).length,
-      skipped: t.records.filter(r => r.skipped).length,
+      attempts: records.length,
+      correct: records.filter(r => r.correct).length,
+      incorrect: records.filter(r => !r.correct && !r.skipped).length,
+      skipped: records.filter(r => r.skipped).length,
       timed: timed.length,
       ms: timed.reduce((sum, r) => sum + r.ms, 0),
       fastest: timed.length ? Math.min(...timed.map(r => r.ms)) : null
     },
     missed: [...missed.values()],
-    duration: Math.round(t.elapsed),
-    best: t.best,
-    settings: t.settings,
-    source: t.source,
+    duration,
+    best,
+    settings,
+    source,
     // Kept for older versions of the app, which only know about a selection of facts.
-    selection: t.source.kind === 'facts' ? t.source.selection : undefined
+    selection: source.kind === 'facts' ? source.selection : undefined
   };
-  if (t.records.length) {
+  if (records.length) {
     data.sessions.push(result);
     // Activity lists the last 30 sessions, so older ones no longer need their missed questions.
     for (const old of data.sessions.slice(0, -30)) delete old.missed;
-    const incorrect = new Map((data.incorrect[t.skill] || []).map(q => [q.key, q]));
+    const incorrect = new Map((data.incorrect[skillId] || []).map(q => [q.key, q]));
     for (const [key, q] of missed) incorrect.set(key, q);
-    data.incorrect[t.skill] = [...incorrect.values()];
+    data.incorrect[skillId] = [...incorrect.values()];
     save();
   }
   return result;
 }
 
+// Saves answers for the older statistics when a session ended without reaching its own finish (an abandoned Study Mode run).
+export const saveRecords = ({ records, blocks, elapsed }) => saveResult({ queue: [], blocks, records, elapsed, best: 0, skill: blocks[0]?.skill, settings: {}, source: null });
+
+// Ends a session. Study Mode is the exception: leaving the page only pauses it, and it stays saved to be resumed.
 export function finishSession(navigate = true) {
   if (!session) return;
   tick();
   const t = session;
   session = null;
-  t.onFinish(saveResult(t), navigate);
+  if (t.mode === 'study' && !navigate) {
+    t.persist?.(snapshot(t));
+    return;
+  }
+  const results = saveResult(t);
+  t.onFinish(t.queue ? { queue: true, mode: t.mode, results, records: t.records, elapsed: Math.round(t.elapsed), blocks: t.blocks, id: t.id } : results[0], navigate);
 }
 
 window.addEventListener('keydown', e => {
@@ -409,6 +588,13 @@ window.addEventListener('keydown', e => {
   if (key === 'escape') {
     e.preventDefault();
     togglePause();
+    return;
+  }
+  if (t.held) {
+    if (key === 'enter' && t.transition) {
+      e.preventDefault();
+      continueAfterTransition();
+    }
     return;
   }
   if (t.paused) return;
@@ -453,8 +639,11 @@ setInterval(() => {
     finishSession();
     return;
   }
-  if (t.settings.questionTimer) {
-    $('#question-time').textContent = `${Math.max(0, Math.ceil(t.settings.questionTimer - t.qElapsed / 1000))}s remaining`;
-    if (t.qElapsed >= t.settings.questionTimer * 1000 && !t.revealed) reveal(true);
+  const limit = t.cfg.questionTimer;
+  if (limit) {
+    $('#question-time').textContent = `${Math.max(0, Math.ceil(limit - t.qElapsed / 1000))}s remaining`;
+    if (t.qElapsed >= limit * 1000 && !t.revealed) reveal(true);
+  } else if (t.visibleTimer && $('#question-time')) {
+    $('#question-time').textContent = `${Math.floor(t.qElapsed / 1000)}s`;
   }
 }, 100);

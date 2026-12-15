@@ -10,7 +10,14 @@ import { numberEditorMarkup, bindNumberEditor } from './views/numberEditor.js';
 import { performance as factPerformance, factDetail } from './views/performance.js';
 import { everydayMath, everydayCardMarkup } from './views/everydayMath.js';
 import { openRulesGuide, bookIcon } from './views/rulesGuide.js';
-import { startSession, finishSession, sessionActive } from './practice.js';
+import { factMastery } from './views/factMastery.js';
+import { smartPage, startSmart, smartSettings } from './views/smart.js';
+import { studyPage, startStudy, resumeStudy, studyConfig, studyIssues } from './views/study.js';
+import { focusPage, focusLearn, startRecall } from './views/focus.js';
+import { allFamilies, famLabel } from './mastery/families.js';
+import { famStatus, relStatus, localDate } from './mastery/model.js';
+import { isExcluded } from './mastery/prefs.js';
+import { startSession, eligibleFacts, finishSession, sessionActive } from './practice.js';
 
 const TOPIC = 'foundations';
 let lastSummary = null;
@@ -33,7 +40,10 @@ function start(id, { settings, source, questions } = {}) {
   const chosen = settings || settingsFor(skill, data.settings[id]);
   const resolved = source ? { ...source, error: sourceError(source) } : activeSource(skill, chosen);
   const review = questions || (chosen.review && missedFor(id).length ? missedFor(id) : null);
-  const error = validateSettings(skill, chosen) || (review ? '' : resolved.error);
+  let error = validateSettings(skill, chosen) || (review ? '' : resolved.error);
+  if (!error && !review && resolved.kind === 'facts' && !eligibleFacts(id, chosen, resolved.selection).length) {
+    error = 'Every fact for this exercise is excluded. Restore some in Fact Mastery, or change the selection.';
+  }
   if (error) return error;
   data.lastSkill = id;
   save();
@@ -56,25 +66,68 @@ function start(id, { settings, source, questions } = {}) {
 function home() {
   const last = getSkill(data.lastSkill) || skills[0];
   const source = activeSource(last);
-  app.innerHTML = `${heading('YOUR DAILY PRACTICE', 'Small drills.<br>Lasting fluency.', 'One skill at a time. Find your rhythm, sharpen your instincts, and keep going.')}
-    <section class="hero-card"><div><span class="eyebrow">PICK UP YOUR PRACTICE</span><h2>${last.name}</h2><p>${last.description}</p>
-      <p class="muted">${source.error ? 'Choose your facts before practising.' : sourceSummary(source)}</p>
-      <div class="actions"><button class="primary" id="quick">Start practising</button><a class="button" href="#skills">Choose facts</a></div>
-    </div><div class="hero-equation" aria-hidden="true">${esc(last.example)}</div></section>
+  const mm = data.mastery;
+  const t = localDate();
+  const counts = { mastered: 0, practised: 0 };
+  for (const { id } of allFamilies()) {
+    const level = famStatus(mm, id, t).level;
+    if (level === 'mastered') counts.mastered++;
+    if (level !== 'none') counts.practised++;
+  }
+  const due = Object.entries(mm.rels).filter(([id, r]) => !isExcluded(mm, id) && relStatus(r, id[0], t).due).length;
+  const smart = smartSettings();
+  const poolEmpty = !Object.keys(mm.pool).length;
+  const config = studyConfig();
+  const issues = studyIssues(config).length;
+  const enabled = config.order.filter(id => config.enabled[id]).length - issues;
+  const focus = mm.focus.ids;
+  const study = mm.study;
+  const studyAt = study && study.queue[Math.min(study.pos, study.queue.length - 1)].b;
+  app.innerHTML = `${heading('YOUR DAILY PRACTICE', 'Small drills.<br>Lasting fluency.', 'Open the app and start. It remembers what you know and what is due.')}
+    ${study ? `<section class="resume-card"><div><span class="eyebrow">UNFINISHED SESSION</span><h2>Resume Study Mode</h2><p class="muted">Exercise ${studyAt + 1} of ${study.blocks.length} · ${esc(study.blocks[studyAt].name)} · ${study.records.length} of ${study.queue.length} questions completed</p></div><div class="actions"><button class="primary" id="resume-study">Resume session</button><a class="button" href="#study">Start a new one</a></div></section>` : ''}
+    <div class="home-primary">
+      <article class="action-card"><span class="eyebrow">RECOMMENDED</span><h2>Smart Practice</h2>
+        <p>${poolEmpty ? 'Choose a few facts to learn, and a short personal session is built for you each day.' : `${smart.length} questions picked for you from your weak spots and what is due. ${due ? `${due} due for revision.` : ''}`}</p>
+        <div class="actions"><button class="primary" id="smart-go">${poolEmpty ? 'Set up Smart Practice' : 'Start Smart Practice'}</button>${poolEmpty ? '' : '<a class="button" href="#smart">Settings</a>'}</div><p class="form-error" id="smart-error" role="alert"></p></article>
+      <article class="action-card"><span class="eyebrow">ALL EXERCISES</span><h2>Study Mode</h2>
+        <p>${enabled} ${enabled === 1 ? 'exercise' : 'exercises'} in a row, ${config.count} questions each, using your own settings for every one.</p>
+        <div class="actions"><button class="primary" id="study-go" ${enabled > 0 ? '' : 'disabled'}>Start Study Mode</button><a class="button" href="#study">Settings</a></div><p class="form-error" id="study-error" role="alert"></p></article>
+    </div>
+    <div class="section-title"><h2>Learning tools</h2></div>
+    <div class="home-tools">
+      <a class="tool-card" href="#mastery"><span class="eyebrow">FACT MASTERY</span><h2>Your 20 × 20 chart</h2><p class="muted">${counts.practised ? `${counts.mastered} of ${allFamilies().length} fact families mastered · ${counts.practised} practised` : 'See every fact, and choose what to learn.'}</p><span class="text-link">Open the chart</span></a>
+      <article class="tool-card"><span class="eyebrow">FOCUS LEARNING</span>${focus.length ? `<h2 class="home-focus">${focus.slice(0, 2).map(f => esc(famLabel(f))).join(' · ')}${focus.length > 2 ? ` +${focus.length - 2}` : ''}</h2><div class="actions"><button id="focus-go">Recall now</button><a class="button" href="#focus">Open</a></div>` : '<h2>One fact at a time</h2><p class="muted">Pick a fact and recall it a few times today.</p><a class="text-link" href="#focus">Choose a focus fact</a>'}</article>
+    </div>
     ${statsMarkup(aggregate())}
-    <div class="section-title"><h2>Your practice space</h2><span>01 topic · 09 skills</span></div>
+    <div class="section-title"><h2>Your practice space</h2><span>09 skills</span></div>
     <a class="topic-card" href="#skills"><div class="topic-symbol">÷</div><div><span class="eyebrow">NUMBER FUNDAMENTALS</span><h2>HCF &amp; LCM</h2><p>Start with the foundations: multiplication, division, factors and multiples.</p><span class="text-link">Explore 9 foundational drills</span></div></a>
     ${everydayCardMarkup()}
+    <section class="hero-card home-last"><div><span class="eyebrow">PICK UP YOUR LAST EXERCISE</span><h2>${last.name}</h2><p class="muted">${source.error ? 'Choose your facts before practising.' : sourceSummary(source)}</p>
+      <div class="actions"><button id="quick">Start practising</button><a class="button" href="#skills">Choose facts</a></div></div><div class="hero-equation" aria-hidden="true">${esc(last.example)}</div></section>
     ${storageAvailable ? '' : '<p role="status">Browser storage is unavailable. Progress will last only for this visit.</p>'}`;
   $('#quick').onclick = () => {
     if (start(last.id)) location.hash = 'skills';
   };
+  $('#resume-study')?.addEventListener('click', resumeStudy);
+  $('#smart-go').onclick = () => {
+    if (poolEmpty) {
+      location.hash = 'smart';
+      return;
+    }
+    $('#smart-error').textContent = startSmart();
+  };
+  $('#study-go').onclick = () => {
+    if (mm.study && !confirm('You have an unfinished Study Mode session. Starting a new one will end it and keep its report. Continue?')) return;
+    $('#study-error').textContent = startStudy();
+  };
+  $('#focus-go')?.addEventListener('click', startRecall);
 }
 
 function skillList() {
   app.innerHTML = `${heading('HCF &amp; LCM / FOUNDATIONAL SKILLS', 'Build your foundations.', 'Choose your facts once, then practise them from every angle.')}
     ${selectionPanelMarkup(TOPIC)}
     <div class="list-actions"><a class="button" href="#facts">Fact performance</a></div>
+    <p class="form-error" id="list-error" role="alert"></p>
     <div class="skill-grid">${skills.map(s => {
       const stats = aggregate(s.id);
       const settings = settingsFor(s, data.settings[s.id]);
@@ -97,7 +150,9 @@ function skillList() {
     // Review sessions use saved questions, so they do not need a valid source.
     button.disabled = Boolean(source.error) && !button.dataset.reviewing;
   });
-  $$('[data-start]').forEach(button => (button.onclick = () => start(button.dataset.start)));
+  $$('[data-start]').forEach(button => (button.onclick = () => {
+    $('#list-error').textContent = start(button.dataset.start);
+  }));
   bindSelectionPanel(TOPIC, refreshCards);
 }
 
@@ -258,6 +313,10 @@ function route() {
   const pages = {
     skills: skillList,
     everyday: everydayMath,
+    mastery: factMastery,
+    smart: smartPage,
+    study: studyPage,
+    focus: () => (id === 'learn' ? focusLearn() : focusPage()),
     settings: () => settingsPage(id),
     history: activity,
     summary: () => summary(lastSummary),
