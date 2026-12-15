@@ -6,6 +6,7 @@ import { createScheduler, createTruthPlanner } from './scheduler.js';
 import { applyAttempt, factIdOfSavedQuestion } from './stats.js';
 import { data, save } from './storage.js';
 import { app, $, $$, esc, time } from './ui.js';
+import { openRulesGuide, bookIcon } from './views/rulesGuide.js';
 
 let session = null;
 
@@ -99,12 +100,13 @@ function render() {
   const total = t.scheduler.total;
   const done = total ? Math.max(0, t.entry.position - (t.entry.extra ? 0 : 1)) / total : 0;
   app.innerHTML = `<div class="practice-top"><div><p class="eyebrow">FOCUSED PRACTICE</p><h2>${getSkill(t.skill).name}</h2></div>
-      <div class="actions"><button id="pause">Pause <kbd>Esc</kbd></button><button id="end">End session</button></div></div>
+      <div class="actions">${t.skill === 'rules' ? `<button id="rules-tips">${bookIcon} Rules &amp; Tips</button>` : ''}<button id="pause">Pause <kbd>Esc</kbd></button><button id="end">End session</button></div></div>
     <div class="progress-track"><div style="width:${done * 100}%"></div></div>
     <div class="practice-metrics"><span><b id="correct-count">${t.correct}</b> correct</span><span><b id="incorrect-count">${t.incorrect}</b> incorrect</span><span><b id="streak-count">${t.streak}</b> streak</span><span class="push">${progressText()}</span><span id="elapsed">${time(t.elapsed)}</span></div>
     <section class="question-area"><div id="exercise"></div>
       <div class="pause-message"><h1>Take a breath.</h1><p>Your timer is paused.</p><button class="primary" id="resume">Resume practice</button></div></section>
     <div class="keyboard-note" id="hint"></div>`;
+  $('#rules-tips')?.addEventListener('click', openGuide);
   $('#pause').onclick = togglePause;
   $('#resume').onclick = togglePause;
   $('#end').onclick = () => finishSession();
@@ -180,7 +182,7 @@ function tick() {
   const now = performance.now();
   const delta = now - session.lastTick;
   session.lastTick = now;
-  if (session.paused) return;
+  if (session.paused || session.held) return;
   session.elapsed += delta;
   if (!session.revealed) session.qElapsed += delta;
 }
@@ -277,6 +279,25 @@ function syncPaused() {
   $('#pause').innerHTML = `${paused ? 'Resume' : 'Pause'} <kbd>Esc</kbd>`;
 }
 
+// The reference sheet stops the clock but leaves the question, the typed answer and the scores alone.
+function openGuide() {
+  const t = session;
+  if (!t) return;
+  tick();
+  t.held = true;
+  const { d, value } = t.q.data || {};
+  openRulesGuide({
+    divisor: d,
+    value,
+    onClose: () => {
+      if (!session) return;
+      session.held = false;
+      session.lastTick = performance.now();
+      focusAnswer();
+    }
+  });
+}
+
 function togglePause() {
   if (!session) return;
   tick();
@@ -347,7 +368,7 @@ export function finishSession(navigate = true) {
 
 window.addEventListener('keydown', e => {
   const t = session;
-  if (!t || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+  if (!t || e.ctrlKey || e.metaKey || e.altKey || e.repeat || document.querySelector('dialog[open]')) return;
   const key = e.key.toLowerCase();
   if (key === 'escape') {
     e.preventDefault();
@@ -390,7 +411,7 @@ setInterval(() => {
   tick();
   const t = session;
   $('#elapsed').textContent = time(t.elapsed);
-  if (t.paused) return;
+  if (t.paused || t.held) return;
   if (t.settings.duration && t.elapsed >= t.settings.duration * 60000) {
     finishSession();
     return;

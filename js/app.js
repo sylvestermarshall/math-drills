@@ -9,6 +9,7 @@ import { selectionPanelMarkup, bindSelectionPanel, editorMarkup, bindEditor } fr
 import { numberEditorMarkup, bindNumberEditor } from './views/numberEditor.js';
 import { performance as factPerformance, factDetail } from './views/performance.js';
 import { everydayMath, everydayCardMarkup } from './views/everydayMath.js';
+import { openRulesGuide, bookIcon } from './views/rulesGuide.js';
 import { startSession, finishSession, sessionActive } from './practice.js';
 
 const TOPIC = 'foundations';
@@ -116,6 +117,7 @@ function settingsPage(id) {
   const getLocal = () => normaliseLocal(id, data.settings[id]?.local) ?? defaultLocal(id, selectionFor(TOPIC));
   app.innerHTML = `<a class="back" href="#skills">All foundational skills</a>
     ${heading('EXERCISE SETTINGS', skill.name, skill.description)}
+    ${id === 'rules' ? `<div class="guide-launch"><button type="button" id="rules-tips">${bookIcon} Rules &amp; Tips</button></div>` : ''}
     <form id="settings-form" novalidate>
       <section class="panel scope-panel">
         <div class="scope-head">
@@ -143,6 +145,7 @@ function settingsPage(id) {
         <label class="check"><input name="review" type="checkbox" ${s.review && missed ? 'checked' : ''} ${missed ? '' : 'disabled'}> Practise previously incorrect questions only (${missed})</label>
       </section>
     </div></form>`;
+  $('#rules-tips')?.addEventListener('click', () => openRulesGuide());
   const form = $('#settings-form');
 
   // The part of the screen that depends on the toggle: inherited facts, or the local editor.
