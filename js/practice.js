@@ -172,12 +172,10 @@ function choose(index) {
     if (picked) button.classList.add('is-right');
     feedback('', '');
   }
-  // A complete, correct selection needs no confirmation.
-  if (isCorrect(t.q, t.selected)) submit(t.selected);
 }
 
-// Check: a complete, correct selection is accepted as soon as it is made, so this is the
-// "I think I have them all" button. Anything missed is shown in red.
+// Check is the "I think I have them all" button; nothing is judged as a whole until it is pressed.
+// Anything missed is shown in red.
 function submitSelection() {
   const t = session;
   if (!t || t.revealed || !t.selected.length) return;
@@ -185,8 +183,13 @@ function submitSelection() {
     feedback('Remove the red choices first.', 'error');
     return;
   }
-  tick();
   const missed = t.q.answer.filter(v => !t.selected.includes(v));
+  // Nothing missed and nothing wrong: correct, on to the next question.
+  if (!missed.length) {
+    submit(t.selected);
+    return;
+  }
+  tick();
   record({ answered: true });
   t.revealed = true;
   document.querySelectorAll('[data-option]').forEach(el => {
