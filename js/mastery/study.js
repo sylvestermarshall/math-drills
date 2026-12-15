@@ -6,6 +6,7 @@ import { buildFacts } from '../facts.js';
 import { buildQuestion, freshNumberQuestion, canBeFalse } from '../generators.js';
 import { createScheduler, createTruthPlanner } from '../scheduler.js';
 import { factExcluded } from './prefs.js';
+import { resolveTargets, learnQuestions, testQuestions } from '../factors/session.js';
 
 export const STUDY_COUNTS = [5, 10, 15, 20, 25, 30, 50];
 
@@ -25,7 +26,17 @@ export function normaliseStudy(saved) {
 }
 
 // The questions for one exercise, from its own configuration. Returns { questions } or { error }.
-export function generateBlock(skill, settings, source, count, mastery) {
+export function generateBlock(skill, settings, source, count, mastery, factorLearn) {
+  if (skill.id === 'all-factors' && factorLearn) {
+    const custom = factorLearn.settings.targetsFrom === 'custom';
+    // Learn mode asks about the pairs introduced so far; Test mode keeps the complete exercise unless the numbers were typed in.
+    if (factorLearn.mode === 'learn' || custom) {
+      const facts = source.kind === 'facts' ? buildFacts(source.selection).filter(f => !factExcluded(mastery, skill.id, f, settings)) : [];
+      const { targets, error } = resolveTargets(factorLearn, source, facts);
+      if (error || !targets.length) return { error: error || 'There are no numbers to practise.' };
+      return { questions: factorLearn.mode === 'learn' ? learnQuestions(factorLearn, mastery, targets, count) : testQuestions(targets.map(t => t.n), count) };
+    }
+  }
   const recognition = skill.kind === 'recognition' && skill.id !== 'all-factors';
   const questions = [];
   if (source.kind === 'numbers') {
@@ -79,7 +90,7 @@ export function buildStudy(config, store, mastery, rng = Math.random) {
   }
   return blocks.map(block => {
     if (block.error) return { ...block, questions: [] };
-    const result = generateBlock(getSkill(block.skill), block.settings, block.source, block.count, mastery);
+    const result = generateBlock(getSkill(block.skill), block.settings, block.source, block.count, mastery, store.factorLearn);
     return result.error ? { ...block, error: result.error, questions: [] } : { ...block, questions: result.questions };
   });
 }

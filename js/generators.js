@@ -5,6 +5,7 @@ import { getSkill } from './skills.js';
 import { sampleNumber, feasibleDivisors } from './numbers.js';
 import { randomInt } from './math.js';
 import { inRepo, relId, famId } from './mastery/families.js';
+import { factorPairs } from './factors/engine.js';
 
 // Set by the app: tells the generators which question directions the user excluded.
 let excluded = () => false;
@@ -77,7 +78,7 @@ function allFactors(value, hints = []) {
   for (let n = 2; distractors.length < wanted; n++) {
     if (!divisible(value, n) && !wrong.has(n)) distractors.push(n);
   }
-  return { prompt: `Select all factors of ${show(value)}.`, answer, options: shuffle([...answer, ...distractors]), data: { value } };
+  return { prompt: `Select all factors of ${show(value)}.`, answer, options: shuffle([...answer, ...distractors]), data: { value }, angle: 'test', fps: factorPairs(value).map(([a, b]) => ({ n: value, a, b })) };
 }
 
 const generators = {

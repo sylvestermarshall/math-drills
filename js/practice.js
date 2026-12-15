@@ -10,6 +10,7 @@ import { openRulesGuide, bookIcon } from './views/rulesGuide.js';
 import { noteAttempt, M } from './mastery/runtime.js';
 import { factExcluded } from './mastery/prefs.js';
 import { defaultSelection } from './facts.js';
+import { missedExplanation, pairText, fmt } from './factors/engine.js';
 
 let session = null;
 
@@ -195,7 +196,10 @@ function eyebrow() {
   return 'TAKE IT ONE QUESTION AT A TIME';
 }
 
-const HINTS = { numeric: 'Type your answer', boolean: '1 for Yes · 2 for No', choice: 'Number keys select options', multi: 'Number keys select options (0 for the tenth) · Enter to check' };
+// Keys for the 11th option onwards.
+export const EXTRA_KEYS = 'qwetyuiopadfghjklzxcvbnm'.split('');
+
+const HINTS = { numeric: 'Type your answer', boolean: '1 for Yes · 2 for No', choice: 'Number keys select options', multi: 'Number keys select options (0 for the tenth, then letters) · Enter to check' };
 
 function render() {
   const t = session;
@@ -203,7 +207,7 @@ function render() {
   const done = total ? Math.max(0, t.entry.position - (t.entry.extra ? 0 : 1)) / total : 0;
   const skill = getSkill(t.q.skill || t.skill);
   const head = t.queue ? queueHead(t, skill) : `<p class="eyebrow">FOCUSED PRACTICE</p><h2>${skill.name}</h2>`;
-  const hideClock = t.mode === 'smart' && !t.visibleTimer;
+  const hideClock = ['smart', 'learn'].includes(t.mode) && !t.visibleTimer;
   app.innerHTML = `<div class="practice-top"><div>${head}</div>
       <div class="actions">${(t.queue ? t.q.skill : t.skill) === 'rules' ? `<button id="rules-tips">${bookIcon} Rules &amp; Tips</button>` : ''}${t.mode === 'study' ? '<button id="skip-exercise">Skip exercise</button>' : ''}<button id="pause">Pause <kbd>Esc</kbd></button><button id="end">End session</button></div></div>
     <div class="progress-track"><div style="width:${done * 100}%"></div></div>
@@ -268,7 +272,7 @@ function renderExercise() {
 function controls(type) {
   if (type === 'numeric') return '<input id="answer" class="number-answer" type="text" inputmode="numeric" pattern="[0-9]+" placeholder="Your answer" aria-label="Your answer"><button class="primary submit-answer" type="submit">Check <kbd>Enter</kbd></button>';
   if (type === 'boolean') return '<button type="button" class="answer-button" data-answer="true">Yes <kbd>1</kbd></button><button type="button" class="answer-button" data-answer="false">No <kbd>2</kbd></button>';
-  return `<div class="options ${type === 'multi' ? 'multi' : ''}">${session.q.options.map((v, i) => `<button type="button" class="answer-button" data-option="${i}" ${type === 'multi' ? 'aria-pressed="false"' : ''}>${v}${i < 10 ? ` <kbd>${(i + 1) % 10}</kbd>` : ''}</button>`).join('')}</div>`;
+  return `<div class="options ${type === 'multi' ? 'multi' : ''}">${session.q.options.map((v, i) => `<button type="button" class="answer-button" data-option="${i}" ${type === 'multi' ? 'aria-pressed="false"' : ''}>${v}${i < 10 ? ` <kbd>${(i + 1) % 10}</kbd>` : EXTRA_KEYS[i - 10] ? ` <kbd>${EXTRA_KEYS[i - 10].toUpperCase()}</kbd>` : ''}</button>`).join('')}</div>`;
 }
 
 function focusAnswer() {
@@ -318,13 +322,34 @@ function submitSelection() {
     return;
   }
   tick();
-  record({ answered: true });
+  record({ answered: true, missed });
   t.revealed = true;
   document.querySelectorAll('[data-option]').forEach(el => {
     if (missed.includes(t.q.options[Number(el.dataset.option)])) el.classList.add('is-missed');
   });
   feedback(`Missed: ${missed.join(', ')}`, 'error');
+  explainMissed(missed);
   addContinue();
+}
+
+// After a factor selection with misses: the missed factors grouped into pairs, how each could have been found,
+// and what to do next. Only for the factor-finding questions.
+function explainMissed(missed) {
+  const t = session;
+  const n = t.q.data?.value;
+  if (t.q.skill !== 'all-factors' || !n || t.q.format !== 'multi') return;
+  const list = missedExplanation(n, missed);
+  const box = document.createElement('div');
+  box.className = 'missed-pairs';
+  box.innerHTML = `<p><b>Missed pairs</b></p>${list.map(m => `<p><span class="fl-eq">${esc(m.text)}</span><br><span class="muted">${esc(m.how)}</span></p>`).join('')}
+    <div class="actions"><button type="button" id="retry-q">Try again</button><a class="button" href="#factors/${n}">Review missed pairs</a><a class="button" href="#factors/${n}/learn-${list.map(m => m.pair.join('x')).filter(k => !k.startsWith('1x')).join(',')}">Learn missed pairs</a></div>`;
+  $('#feedback').append(box);
+  $('#retry-q').onclick = () => {
+    if (t !== session) return;
+    t.revealed = false;
+    t.selected = [];
+    renderExercise();
+  };
 }
 
 const expectedAnswer = () => (session.q.steps ? session.q.steps[session.step].answer : session.q.answer);
@@ -348,13 +373,13 @@ function tick() {
 }
 
 // Records the first attempt only. Later retries and reveals annotate the same record.
-function record({ correct = false, skipped = false, revealed = false, answered = false }) {
+function record({ correct = false, skipped = false, revealed = false, answered = false, missed }) {
   const t = session;
   if (t.record) return;
   t.record = { question: structuredClone(t.q), correct, skipped, revealed, answered, ms: Math.round(t.qElapsed), retries: 0, at: new Date().toISOString(), b: t.block, assisted: Boolean(revealed || t.assisted) };
   t.records.push(t.record);
   // One attempt per question: the first answer counts towards mastery, never a retry.
-  if (!skipped) noteAttempt({ id: `${t.id}:${t.records.length}`, q: t.q, ok: correct, ms: answered ? t.record.ms : null, assisted: t.record.assisted, session: t.id });
+  if (!skipped) noteAttempt({ id: `${t.id}:${t.records.length}`, q: t.q, ok: correct, ms: answered ? t.record.ms : null, assisted: t.record.assisted, session: t.id, missed });
   t.persist?.(snapshot(t));
   if (correct) {
     t.correct++;
@@ -614,6 +639,10 @@ window.addEventListener('keydown', e => {
   } else if (['choice', 'multi'].includes(type) && /^[0-9]$/.test(key)) {
     e.preventDefault();
     choose((Number(key) + 9) % 10);
+  } else if (['choice', 'multi'].includes(type) && !e.shiftKey && EXTRA_KEYS.includes(key) && t.q.options?.length > 10) {
+    // Options beyond the tenth are chosen with letters (S and R are already taken by Skip and Reveal).
+    e.preventDefault();
+    choose(10 + EXTRA_KEYS.indexOf(key));
   } else if (key === 'enter' && type === 'multi' && (e.target.closest('#answer-form') || e.target === document.body)) {
     e.preventDefault();
     if (t.revealed) completeQuestion();

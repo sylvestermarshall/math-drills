@@ -16,7 +16,7 @@ const saveConfig = patch => {
   m().settings.study = { ...studyConfig(), ...patch };
   save();
 };
-const store = () => ({ settings: data.settings, selection: selectionFor('foundations') });
+const store = () => ({ settings: data.settings, selection: selectionFor('foundations'), factorLearn: data.factorLearn });
 
 // Problems found before starting: an exercise whose settings are invalid, or whose facts are all excluded.
 export function studyIssues(config = studyConfig()) {

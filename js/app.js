@@ -14,6 +14,8 @@ import { factMastery } from './views/factMastery.js';
 import { smartPage, startSmart, smartSettings } from './views/smart.js';
 import { studyPage, startStudy, resumeStudy, studyConfig, studyIssues } from './views/study.js';
 import { focusPage, focusLearn, startRecall } from './views/focus.js';
+import { factorsPage, factorSettingsMarkup, bindFactorSettings, factorScopeLine, setMode as setFactorMode } from './views/factorLearn.js';
+import { resolveTargets, testQuestions } from './factors/session.js';
 import { allFamilies, famLabel } from './mastery/families.js';
 import { famStatus, relStatus, localDate } from './mastery/model.js';
 import { isExcluded } from './mastery/prefs.js';
@@ -39,7 +41,21 @@ function start(id, { settings, source, questions } = {}) {
   const skill = getSkill(id);
   const chosen = settings || settingsFor(skill, data.settings[id]);
   const resolved = source ? { ...source, error: sourceError(source) } : activeSource(skill, chosen);
-  const review = questions || (chosen.review && missedFor(id).length ? missedFor(id) : null);
+  let review = questions || (chosen.review && missedFor(id).length ? missedFor(id) : null);
+  // Finding all factors has two modes. Learn opens the factor-pair lessons; Test asks for every factor.
+  if (id === 'all-factors' && !questions && !source) {
+    const factors = data.factorLearn;
+    if (factors.mode === 'learn' && !review) {
+      location.hash = 'factors';
+      return '';
+    }
+    if (!review && factors.settings.targetsFrom === 'custom') {
+      const picked = resolveTargets(factors, resolved, []);
+      if (picked.error) return picked.error;
+      review = testQuestions(picked.targets.map(t => t.n), picked.targets.length);
+      questions = review;
+    }
+  }
   let error = validateSettings(skill, chosen) || (review ? '' : resolved.error);
   if (!error && !review && resolved.kind === 'facts' && !eligibleFacts(id, chosen, resolved.selection).length) {
     error = 'Every fact for this exercise is excluded. Restore some in Fact Mastery, or change the selection.';
@@ -136,6 +152,7 @@ function skillList() {
         <div class="card-top"><span class="skill-icon">${s.icon}</span><span>${stats.attempts ? `${stats.accuracy}% accuracy` : 'Ready to practise'}</span></div>
         <h2>${s.name}</h2><p>${s.description}</p>
         <p class="scope-line"></p>
+        ${s.id === 'all-factors' ? `<div class="fl-seg fl-seg-card" role="group" aria-label="Practice mode">${['learn', 'test'].map(m => `<button type="button" data-fmode="${m}" aria-pressed="${data.factorLearn.mode === m}">${m === 'learn' ? 'Learn' : 'Test'}</button>`).join('')}</div>` : ''}
         <div class="example">${esc(s.example)}</div>
         ${reviewing ? `<small>Set to review ${missedFor(s.id).length} missed questions</small>` : ''}
         <div class="card-actions"><button class="primary" data-start="${s.id}" data-reviewing="${reviewing ? 1 : ''}">Start practice</button><a class="button" href="#settings/${s.id}" aria-label="${s.name} settings">Settings</a></div>
@@ -146,10 +163,17 @@ function skillList() {
     const source = activeSource(skill);
     const card = $(`[data-card="${skill.id}"]`);
     const button = card.querySelector('[data-start]');
-    card.querySelector('.scope-line').innerHTML = `<span class="badge badge-${source.scope}">${source.scope === 'global' ? 'Global' : 'Custom'}</span> <span>${esc(source.error ? (source.scope === 'global' ? 'Choose your facts above' : 'Settings incomplete') : sourceSummary(source))}</span>`;
+    const own = skill.id === 'all-factors' ? factorScopeLine() : '';
+    card.querySelector('.scope-line').innerHTML = `<span class="badge badge-${source.scope}">${source.scope === 'global' ? 'Global' : 'Custom'}</span> <span>${esc(own || (source.error ? (source.scope === 'global' ? 'Choose your facts above' : 'Settings incomplete') : sourceSummary(source)))}</span>`;
+    if (own) button.disabled = false;
     // Review sessions use saved questions, so they do not need a valid source.
     button.disabled = Boolean(source.error) && !button.dataset.reviewing;
   });
+  $$('[data-fmode]').forEach(b => (b.onclick = () => {
+    setFactorMode(b.dataset.fmode);
+    $$('[data-fmode]').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+    refreshCards();
+  }));
   $$('[data-start]').forEach(button => (button.onclick = () => {
     $('#list-error').textContent = start(button.dataset.start);
   }));
@@ -174,6 +198,7 @@ function settingsPage(id) {
     ${heading('EXERCISE SETTINGS', skill.name, skill.description)}
     ${id === 'rules' ? `<div class="guide-launch"><button type="button" id="rules-tips">${bookIcon} Rules &amp; Tips</button></div>` : ''}
     <form id="settings-form" novalidate>
+      ${id === 'all-factors' ? factorSettingsMarkup() : ''}
       <section class="panel scope-panel">
         <div class="scope-head">
           <label class="check"><input name="useGlobal" type="checkbox" ${s.useGlobal ? 'checked' : ''}> <span><strong>Use global settings</strong><small>Practise the same facts as your other exercises.</small></span></label>
@@ -259,6 +284,7 @@ function settingsPage(id) {
     if (!error) $('#settings-error').textContent = start(id, { settings: next });
   };
   renderScope();
+  if (id === 'all-factors') bindFactorSettings();
 }
 
 function summary(s) {
@@ -309,7 +335,7 @@ function activity() {
 
 function route() {
   if (sessionActive()) finishSession(false);
-  const [page, id] = location.hash.slice(1).split('/');
+  const [page, id, sub] = location.hash.slice(1).split('/');
   const pages = {
     skills: skillList,
     everyday: everydayMath,
@@ -317,6 +343,7 @@ function route() {
     smart: smartPage,
     study: studyPage,
     focus: () => (id === 'learn' ? focusLearn() : focusPage()),
+    factors: () => factorsPage(id, sub, { startTest: nums => (nums ? start('all-factors', { questions: testQuestions(nums, nums.length) }) : start('all-factors')) }),
     settings: () => settingsPage(id),
     history: activity,
     summary: () => summary(lastSummary),
