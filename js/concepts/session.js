@@ -66,6 +66,13 @@ const questionScore = (q, r, qrec, today, rng, session) => {
 
 const best = (list, score) => list.reduce((b, x) => { const v = score(x); return !b || v > b.v ? { x, v } : b; }, null)?.x || null;
 
+// Custom practice asks each matching question once before any repeats. Returns the questions not yet answered in this session.
+const unasked = (list, s) => {
+  if (s.mode !== 'custom') return list;
+  const done = new Set(s.answers.map(a => a.q));
+  return list.filter(q => !done.has(q.id));
+};
+
 // Avoid the questions seen lately, relaxing the rule only when nothing else is left.
 const avoidRecent = (pool, recent) => {
   for (const ex of [recent, recent.slice(-1)]) {
@@ -91,7 +98,8 @@ function conceptPriority(st, cid, s, today, rng, unseen) {
 }
 
 function pickGeneral(topic, ts, s, pool, today, rng) {
-  const cand = avoidRecent(pool, s.recent);
+  const fresh = unasked(pool, s);
+  const cand = avoidRecent(fresh.length ? fresh : pool, s.recent);
   const groups = new Map();
   for (const q of cand) (groups.get(q.conceptId) || groups.set(q.conceptId, []).get(q.conceptId)).push(q);
   const cid = best([...groups.keys()], id => {
@@ -103,7 +111,7 @@ function pickGeneral(topic, ts, s, pool, today, rng) {
 }
 
 function pickRevisit(topic, ts, s, rv, pool, today, rng) {
-  const alt = avoidRecent(pool.filter(q => q.conceptId === rv.cid && q.id !== rv.avoid), s.recent);
+  const alt = avoidRecent(unasked(pool.filter(q => q.conceptId === rv.cid && q.id !== rv.avoid), s), s.recent);
   const r = recOf(ts, rv.cid);
   return best(alt, q => questionScore(q, r, ts.questions[q.id], today, rng, s) + (q.angle !== rv.angle ? 30 : 0));
 }
@@ -123,7 +131,8 @@ export function newSession(topic, ts, { mode, scope = {}, length, focus = null }
 // Starts a session. Returns { session } or { error: code } — 'none-introduced' | 'no-weak' | 'empty' | 'no-content'.
 // The caller stores the session in ts.session and saves.
 export function startSession(topic, ts, opts, today = localDate(), now = Date.now(), rng = Math.random) {
-  const length = C.lengths.includes(opts.length) ? opts.length : ts.settings.length;
+  // Guided and Quick use the offered lengths; Custom (and "review these mistakes") may ask for any count.
+  const length = opts.mode === 'custom' && Number.isInteger(opts.length) && opts.length >= 0 ? opts.length : C.lengths.includes(opts.length) ? opts.length : ts.settings.length;
   let s;
   if (opts.mode === 'guided') {
     const focus = recommendNext(ts, topic);
@@ -245,7 +254,7 @@ export function submitAnswer(topic, ts, s, selected, today = localDate(), now = 
     // Near the end of a session the return is pulled in rather than lost, as long as at least `lo` questions fit between.
     let at = s.asked + lo + Math.floor(rng() * (hi - lo + 1));
     if (s.limit > 0) at = Math.min(at, s.limit - 1);
-    const alternatives = poolFor(topic, ts, s, today).some(x => x.conceptId === q.conceptId && x.id !== q.id);
+    const alternatives = unasked(poolFor(topic, ts, s, today), s).some(x => x.conceptId === q.conceptId && x.id !== q.id);
     if (alternatives && at - s.asked >= lo) {
       s.revisits.push({ cid: q.conceptId, at, avoid: q.id, angle: q.angle });
       s.rc[q.conceptId] = (s.rc[q.conceptId] || 0) + 1;

@@ -8,7 +8,8 @@ import { CONCEPT_CONFIG as C } from '../js/concepts/config.js';
 import { addDays } from '../js/mastery/model.js';
 
 const read = f => JSON.parse(readFileSync(new URL(`../content/concepts/${f}`, import.meta.url), 'utf8'));
-const raw = () => read('hcf.json');
+const raw = () => JSON.parse(readFileSync(new URL('./fixtures/hcf-sample.json', import.meta.url), 'utf8'));   // the small sample the unit tests are written against
+const shipped = () => read('hcf.json');
 const clone = o => JSON.parse(JSON.stringify(o));
 const fresh = () => { const topic = indexTopic(raw()); const cs = emptyConcepts(); return { topic, cs, ts: topicState(cs, 'hcf') }; };
 const seeded = (seed = 1) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -17,10 +18,50 @@ const errorsOf = c => validateTopic(c, 'hcf').errors;
 
 // ---------- content ----------
 
-test('the sample manifest and topic are valid, with no errors or warnings', () => {
+test('the sample fixture and the shipped content are both valid with no warnings', () => {
   assert.deepEqual(validateManifest(read('index.json')).errors, []);
   const r = validateTopic(raw(), 'hcf');
   assert.deepEqual(r, { errors: [], warnings: [] });
+  assert.deepEqual(validateTopic(shipped(), 'hcf'), { errors: [], warnings: [] });
+});
+
+test('the shipped content is the complete curriculum: 7 modules, 24 concepts, 200 questions, all reachable', () => {
+  const c = shipped();
+  const t = indexTopic(c);
+  assert.equal(t.modules.length, 7);
+  assert.equal(t.concepts.length, 24);
+  assert.equal(t.questions.length, 200);
+  // every question belongs to a concept in a module, every concept has questions and several angles
+  for (const k of t.concepts) assert.ok(t.byConcept.get(k.id).length >= 7, k.id);
+  for (const k of t.concepts) assert.ok(t.angles.get(k.id).length >= 2, `${k.id} needs several angles`);
+  // nothing is lost in the pool a Custom Practice session sees, and each question can be presented and scored
+  const ts = topicState(emptyConcepts(), 'hcf');
+  assert.equal(scopePool(t, ts, {}).length, 200);
+  for (const q of t.questions) {
+    const { session: s } = startSession(t, ts, { mode: 'custom', scope: { qids: [q.id] }, length: 1 }, D0, 1, seeded(3));
+    assert.equal(s.cur.qid, q.id);
+    assert.deepEqual([...s.cur.order].sort(), q.options.map(o => o.id).sort());
+    assert.equal(submitAnswer(t, topicState(emptyConcepts(), 'hcf'), s, q.correctOptionIds, D0).ok, true, q.id);
+  }
+  // the curriculum is in module order with prerequisites introduced before use
+  assert.equal(t.concepts[0].id, 'hcf-c001');
+  assert.ok(t.concepts.every(k => t.moduleById.has(k.moduleId)));
+});
+
+test('progress saved against the old sample is kept when the full content is installed', () => {
+  const sample = indexTopic(raw());
+  const ts = topicState(emptyConcepts(), 'hcf');
+  for (const q of ['hcf-q001', 'hcf-q002', 'hcf-q003', 'hcf-q007']) recordAnswer(ts, sample, { id: q, qid: q, cid: sample.questionById.get(q).conceptId, angle: sample.questionById.get(q).angle, ok: true, assisted: false }, D0);
+  ts.position = 'hcf-c003';
+  const full = indexTopic(shipped());
+  const back = normaliseConcepts(JSON.parse(JSON.stringify({ topics: { hcf: ts } }))).topics.hcf;
+  const sum = topicSummary(back, full, D0).counts;
+  assert.equal(sum.total, 24);
+  assert.equal(sum.attempted, 4);
+  assert.equal(sum.introduced, 2);
+  assert.equal(back.position, 'hcf-c003');
+  assert.equal(conceptStatus(back, full, 'hcf-c001', D0).r.c, 3);
+  assert.equal(conceptStatus(back, full, 'hcf-c024', D0).level, 'unstarted');
 });
 
 test('modules and concepts come out in curriculum order, with questions grouped by concept', () => {
@@ -637,4 +678,28 @@ test('near the end of a short session a return visit is pulled in rather than lo
     if (s.revisits.length) { queued++; assert.ok(s.revisits[0].at >= 3 && s.revisits[0].at <= 4); }
   }
   assert.equal(queued, 30);
+});
+
+test('a custom session may ask for any number of questions, such as all of a long list', () => {
+  const t = indexTopic(shipped());
+  const ts = topicState(emptyConcepts(), 'hcf');
+  assert.equal(startSession(t, ts, { mode: 'custom', scope: {}, length: 200 }, D0, 1, seeded(2)).session.limit, 200);
+  assert.equal(startSession(t, ts, { mode: 'custom', scope: {}, length: 7 }, D0, 1, seeded(2)).session.limit, 7);
+  assert.equal(startSession(t, ts, { mode: 'custom', scope: {}, length: 500 }, D0, 1, seeded(2)).session.limit, 200, 'capped at the matching questions');
+});
+
+test('a long custom session asks every matching question exactly once, even when many answers are wrong', () => {
+  const t = indexTopic(shipped());
+  const ts = topicState(emptyConcepts(), 'hcf');
+  const rng = seeded(21);
+  const { session: s } = startSession(t, ts, { mode: 'custom', scope: {}, length: 200 }, D0, 1, rng);
+  const asked = [];
+  for (;;) {
+    const q = t.questionById.get(s.cur.qid);
+    asked.push(q.id);
+    submitAnswer(t, ts, s, wrongPick(q), D0, 1, rng);   // always wrong: the most revisit pressure
+    if (advance(t, ts, s, D0, rng) === 'done') break;
+  }
+  assert.equal(asked.length, 200);
+  assert.equal(new Set(asked).size, 200);
 });

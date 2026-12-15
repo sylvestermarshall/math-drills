@@ -1,0 +1,469 @@
+{
+  "schemaVersion": "1.0",
+  "topicId": "hcf",
+  "title": "Highest Common Factor",
+  "shortTitle": "HCF",
+  "description": "Understand what the highest common factor means, how to calculate it and how to apply it.",
+  "modules": [
+    {
+      "id": "hcf-m01",
+      "title": "HCF Fundamentals",
+      "description": "Understand the meaning of HCF and common factors.",
+      "order": 1
+    },
+    {
+      "id": "hcf-m02",
+      "title": "HCF Properties",
+      "description": "Explore the mathematical properties of the highest common factor.",
+      "order": 2
+    }
+  ],
+  "concepts": [
+    {
+      "id": "hcf-c001",
+      "moduleId": "hcf-m01",
+      "title": "What is HCF?",
+      "description": "Understand the definition of the highest common factor.",
+      "order": 1,
+      "difficulty": 1,
+      "prerequisites": [],
+      "lesson": {
+        "introduction": "The Highest Common Factor, abbreviated as HCF, is the largest positive integer that divides every given number exactly.",
+        "principle": "An HCF must be a factor of every given number, and no larger common factor can exist.",
+        "steps": [
+          "Find the factors of each number.",
+          "Identify the factors shared by all the numbers.",
+          "Choose the largest shared factor."
+        ],
+        "examples": [
+          {
+            "title": "Finding the HCF of 12 and 18",
+            "problem": "What is the HCF of 12 and 18?",
+            "steps": [
+              "Factors of 12 are 1, 2, 3, 4, 6 and 12.",
+              "Factors of 18 are 1, 2, 3, 6, 9 and 18.",
+              "The common factors are 1, 2, 3 and 6.",
+              "The largest common factor is 6."
+            ],
+            "answer": "HCF(12, 18) = 6",
+            "explanation": "6 divides both numbers exactly, and no larger positive integer divides both."
+          }
+        ],
+        "misconceptions": [
+          "Any common factor can be called the HCF.",
+          "The HCF is always one of the original numbers."
+        ],
+        "takeaway": "Find the common factors and choose the largest."
+      }
+    },
+    {
+      "id": "hcf-c002",
+      "moduleId": "hcf-m01",
+      "title": "Common factors and HCF",
+      "description": "Distinguish a common factor from the highest common factor.",
+      "order": 2,
+      "difficulty": 1,
+      "prerequisites": [
+        "hcf-c001"
+      ],
+      "lesson": {
+        "introduction": "Two numbers can have several common factors, but they have exactly one highest common factor.",
+        "principle": "Every HCF is a common factor. Only the greatest common factor is the HCF.",
+        "steps": [
+          "Check whether the proposed factor divides both numbers.",
+          "Check whether a larger common factor exists."
+        ],
+        "examples": [
+          {
+            "title": "Several common factors",
+            "problem": "Is 3 the HCF of 12 and 18?",
+            "steps": [
+              "3 divides 12 exactly.",
+              "3 divides 18 exactly.",
+              "6 also divides both numbers.",
+              "6 is greater than 3."
+            ],
+            "answer": "No. The HCF is 6.",
+            "explanation": "3 is a common factor, but it is not the largest common factor."
+          }
+        ],
+        "misconceptions": [
+          "Finding one common factor is sufficient to establish the HCF."
+        ],
+        "takeaway": "Always check whether a larger common factor exists."
+      }
+    },
+    {
+      "id": "hcf-c003",
+      "moduleId": "hcf-m02",
+      "title": "The maximum possible HCF",
+      "description": "Understand why the HCF cannot exceed the smallest positive number.",
+      "order": 1,
+      "difficulty": 2,
+      "prerequisites": [
+        "hcf-c001"
+      ],
+      "lesson": {
+        "introduction": "The HCF of positive integers can never be greater than the smallest of those integers.",
+        "principle": "A positive factor cannot be larger than the positive number it divides.",
+        "steps": [
+          "Identify the smallest number.",
+          "Remember that the HCF must divide that number exactly.",
+          "Reject any proposed HCF larger than that number."
+        ],
+        "examples": [
+          {
+            "title": "Checking the maximum possible HCF",
+            "problem": "Can the HCF of 8 and 20 be 12?",
+            "steps": [
+              "The smaller number is 8.",
+              "12 is greater than 8.",
+              "12 cannot be a factor of 8."
+            ],
+            "answer": "No.",
+            "explanation": "The HCF must be a factor of 8, so it cannot exceed 8."
+          }
+        ],
+        "misconceptions": [
+          "The HCF can be larger than both numbers."
+        ],
+        "takeaway": "The smallest positive number sets the maximum possible HCF."
+      }
+    }
+  ],
+  "questions": [
+    {
+      "id": "hcf-q001",
+      "conceptId": "hcf-c001",
+      "type": "single_choice",
+      "angle": "definition",
+      "difficulty": 1,
+      "prompt": "What does HCF stand for?",
+      "options": [
+        {
+          "id": "a",
+          "text": "Highest Common Factor",
+          "feedback": "Correct. This is the full form of HCF."
+        },
+        {
+          "id": "b",
+          "text": "Highest Common Fraction",
+          "feedback": "A fraction is a different mathematical concept."
+        },
+        {
+          "id": "c",
+          "text": "Highest Calculated Factor",
+          "feedback": "The word common is essential because the factor must be shared."
+        },
+        {
+          "id": "d",
+          "text": "Highest Common Formula",
+          "feedback": "HCF refers to a factor rather than a formula."
+        }
+      ],
+      "correctOptionIds": [
+        "a"
+      ],
+      "explanation": "HCF stands for Highest Common Factor. It is the largest positive integer that divides all the given positive integers exactly.",
+      "takeaway": "HCF means Highest Common Factor.",
+      "shuffleOptions": true,
+      "tags": [
+        "definition",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "hcf-q002",
+      "conceptId": "hcf-c001",
+      "type": "single_choice",
+      "angle": "direct_knowledge",
+      "difficulty": 1,
+      "prompt": "Which statement correctly defines the HCF of two positive integers?",
+      "options": [
+        {
+          "id": "a",
+          "text": "The smallest positive number divisible by both numbers.",
+          "feedback": "This describes the LCM."
+        },
+        {
+          "id": "b",
+          "text": "The largest positive integer that divides both numbers exactly.",
+          "feedback": "Correct. Both divisibility and maximum size are required."
+        },
+        {
+          "id": "c",
+          "text": "The product of the two numbers.",
+          "feedback": "The product is a common multiple, but it is generally not the HCF."
+        },
+        {
+          "id": "d",
+          "text": "The difference between the two numbers.",
+          "feedback": "The HCF divides the difference, but it does not necessarily equal the difference."
+        }
+      ],
+      "correctOptionIds": [
+        "b"
+      ],
+      "explanation": "The HCF is the greatest positive integer that divides both numbers without leaving a remainder.",
+      "takeaway": "The HCF must be both common and greatest.",
+      "shuffleOptions": true,
+      "tags": [
+        "definition",
+        "fundamentals"
+      ]
+    },
+    {
+      "id": "hcf-q003",
+      "conceptId": "hcf-c001",
+      "type": "yes_no",
+      "angle": "reasoning",
+      "difficulty": 1,
+      "prompt": "Must the HCF divide every given number exactly?",
+      "options": [
+        {
+          "id": "yes",
+          "text": "Yes",
+          "feedback": "Correct. This is part of the definition of HCF."
+        },
+        {
+          "id": "no",
+          "text": "No",
+          "feedback": "A number that does not divide every given number cannot be their HCF."
+        }
+      ],
+      "correctOptionIds": [
+        "yes"
+      ],
+      "explanation": "The HCF is a shared divisor of all the given numbers.",
+      "takeaway": "A valid HCF divides every given number exactly.",
+      "shuffleOptions": false,
+      "tags": [
+        "divisibility",
+        "definition"
+      ]
+    },
+    {
+      "id": "hcf-q004",
+      "conceptId": "hcf-c002",
+      "type": "multiple_choice",
+      "angle": "calculation",
+      "difficulty": 1,
+      "prompt": "Which numbers are common factors of 12 and 18? Select all that apply.",
+      "options": [
+        {
+          "id": "a",
+          "text": "1",
+          "feedback": "1 divides both numbers."
+        },
+        {
+          "id": "b",
+          "text": "2",
+          "feedback": "2 divides both numbers."
+        },
+        {
+          "id": "c",
+          "text": "3",
+          "feedback": "3 divides both numbers."
+        },
+        {
+          "id": "d",
+          "text": "4",
+          "feedback": "4 divides 12 but does not divide 18."
+        },
+        {
+          "id": "e",
+          "text": "6",
+          "feedback": "6 divides both numbers and is their HCF."
+        },
+        {
+          "id": "f",
+          "text": "9",
+          "feedback": "9 divides 18 but does not divide 12."
+        }
+      ],
+      "correctOptionIds": [
+        "a",
+        "b",
+        "c",
+        "e"
+      ],
+      "explanation": "The positive integers that divide both 12 and 18 exactly are 1, 2, 3 and 6.",
+      "takeaway": "A common factor must divide every given number.",
+      "shuffleOptions": true,
+      "tags": [
+        "common_factors",
+        "calculation"
+      ]
+    },
+    {
+      "id": "hcf-q005",
+      "conceptId": "hcf-c002",
+      "type": "yes_no",
+      "angle": "misconception",
+      "difficulty": 1,
+      "prompt": "Since 3 divides both 12 and 18, must 3 be their HCF?",
+      "options": [
+        {
+          "id": "yes",
+          "text": "Yes",
+          "feedback": "3 is a common factor, but 6 is a larger common factor."
+        },
+        {
+          "id": "no",
+          "text": "No",
+          "feedback": "Correct. A larger common factor exists."
+        }
+      ],
+      "correctOptionIds": [
+        "no"
+      ],
+      "explanation": "Although 3 divides both numbers, 6 also divides both and is larger. Therefore, the HCF is 6.",
+      "takeaway": "A common factor is not necessarily the HCF.",
+      "shuffleOptions": false,
+      "tags": [
+        "misconception",
+        "common_factors"
+      ]
+    },
+    {
+      "id": "hcf-q006",
+      "conceptId": "hcf-c002",
+      "type": "single_choice",
+      "angle": "error_identification",
+      "difficulty": 2,
+      "prompt": "A student says the HCF of 16 and 24 is 4 because both numbers are divisible by 4. What did the student overlook?",
+      "options": [
+        {
+          "id": "a",
+          "text": "4 is not a factor of 16.",
+          "feedback": "4 divides 16 exactly."
+        },
+        {
+          "id": "b",
+          "text": "4 is not a factor of 24.",
+          "feedback": "4 divides 24 exactly."
+        },
+        {
+          "id": "c",
+          "text": "8 is a larger common factor.",
+          "feedback": "Correct. 8 divides both 16 and 24 exactly."
+        },
+        {
+          "id": "d",
+          "text": "The HCF must be a prime number.",
+          "feedback": "An HCF can be composite."
+        }
+      ],
+      "correctOptionIds": [
+        "c"
+      ],
+      "explanation": "4 is a common factor, but the student stopped searching before identifying the highest common factor, which is 8.",
+      "takeaway": "Finding a common factor is only the first step.",
+      "shuffleOptions": true,
+      "tags": [
+        "error_identification",
+        "common_factors"
+      ]
+    },
+    {
+      "id": "hcf-q007",
+      "conceptId": "hcf-c003",
+      "type": "yes_no",
+      "angle": "property",
+      "difficulty": 1,
+      "prompt": "Can the HCF of 12 and 18 be greater than 12?",
+      "options": [
+        {
+          "id": "yes",
+          "text": "Yes",
+          "feedback": "An HCF greater than 12 could not divide 12 exactly."
+        },
+        {
+          "id": "no",
+          "text": "No",
+          "feedback": "Correct. The HCF cannot exceed the smaller positive integer."
+        }
+      ],
+      "correctOptionIds": [
+        "no"
+      ],
+      "explanation": "Since the HCF must divide 12, it cannot be greater than 12.",
+      "takeaway": "The HCF cannot exceed the smallest positive integer in the group.",
+      "shuffleOptions": false,
+      "tags": [
+        "upper_bound",
+        "property"
+      ]
+    },
+    {
+      "id": "hcf-q008",
+      "conceptId": "hcf-c003",
+      "type": "single_choice",
+      "angle": "reverse_reasoning",
+      "difficulty": 2,
+      "prompt": "The HCF of two positive integers is 15. Which of these could be the smaller integer?",
+      "options": [
+        {
+          "id": "a",
+          "text": "5",
+          "feedback": "15 cannot divide 5 exactly."
+        },
+        {
+          "id": "b",
+          "text": "10",
+          "feedback": "15 cannot divide 10 exactly."
+        },
+        {
+          "id": "c",
+          "text": "14",
+          "feedback": "The smaller number cannot be less than the HCF."
+        },
+        {
+          "id": "d",
+          "text": "30",
+          "feedback": "Correct. For example, the HCF of 30 and 45 is 15."
+        }
+      ],
+      "correctOptionIds": [
+        "d"
+      ],
+      "explanation": "Both numbers must be positive multiples of 15. Of the available options, only 30 satisfies this requirement.",
+      "takeaway": "Every number in the group must be a multiple of its HCF.",
+      "shuffleOptions": true,
+      "tags": [
+        "reverse_reasoning",
+        "upper_bound"
+      ]
+    },
+    {
+      "id": "hcf-q009",
+      "conceptId": "hcf-c003",
+      "type": "yes_no",
+      "angle": "application",
+      "difficulty": 2,
+      "prompt": "Two ropes are 12 metres and 18 metres long. Can both be cut into pieces exactly 24 metres long without joining ropes?",
+      "options": [
+        {
+          "id": "yes",
+          "text": "Yes",
+          "feedback": "A 24-metre piece would be longer than either original rope."
+        },
+        {
+          "id": "no",
+          "text": "No",
+          "feedback": "Correct. The piece length cannot exceed the shorter rope."
+        }
+      ],
+      "correctOptionIds": [
+        "no"
+      ],
+      "explanation": "An equal piece length must divide both original lengths. It cannot exceed the shorter rope. The greatest possible equal length without leftovers is 6 metres.",
+      "takeaway": "The maximum possible equal piece length is the HCF of the original lengths.",
+      "shuffleOptions": false,
+      "tags": [
+        "application",
+        "upper_bound"
+      ]
+    }
+  ]
+}

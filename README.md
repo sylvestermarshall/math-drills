@@ -104,6 +104,6 @@ Progress is stored per concept (not per question) under `concepts` in the same b
 The content lives in `content/concepts/`:
 
 - `index.json` registers topics (id, title, `file`, `order`, `enabled`). Add an entry and a matching file to add a topic; no code changes.
-- `hcf.json` is the HCF topic. It currently holds a small **sample** (3 concepts, 9 questions). **To install the full content, overwrite `content/concepts/hcf.json` with the complete file** and keep `"topicId": "hcf"`. Reload the page.
+- `hcf.json` is the HCF topic. It holds the complete HCF curriculum (7 modules, 24 concepts, 200 questions). **To change the content, overwrite `content/concepts/hcf.json`** and keep `"topicId": "hcf"`. Reload the page.
 
 Progress for every unchanged module, concept and question id is kept. New ids start fresh; ids that disappear are ignored (never counted, never shown). Do not reuse an old id for different content. The file is validated on load (references, duplicates, prerequisite cycles, question types, correct answers and more); if it is invalid, only that topic is switched off and the problems are listed on its page and in the browser console. `npm test` also validates the shipped file.
