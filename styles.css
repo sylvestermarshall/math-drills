@@ -54,3 +54,37 @@ h2 .status{display:inline;margin-left:10px}
 #scope-body .selection-body{border-top:0;margin-top:0;padding-top:12px}
 .selection-body fieldset+fieldset,.selection-body .selection-grid+.selection-grid,.selection-body fieldset+.selection-grid,.selection-body .selection-grid+fieldset{margin-top:20px}
 .custom-add{display:flex;gap:8px;flex:1;min-width:220px}
+
+/* Everyday Math */
+.em-intro{max-width:740px;font-size:1.0625rem;margin-bottom:28px}
+.em-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;align-items:start;margin-bottom:34px}
+.em-card{padding:24px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.em-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:22px}
+.em-num{font-family:Georgia,serif;font-size:1.5rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.em-card h2{font-size:1.25rem;margin-bottom:8px}
+.em-skill{display:block;font-size:.75rem;font-weight:650;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);margin-bottom:14px}
+[data-theme=dark] .em-skill{color:#9bcca9}
+.em-summary{font-size:.9375rem;margin-bottom:16px}
+.em-card .muted{margin-bottom:16px}
+.em-more{border-top:1px solid var(--line)}
+.em-more summary{cursor:pointer;padding:14px 0;font-size:.875rem;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:10px;min-height:44px;align-items:center}
+.em-more summary::-webkit-details-marker{display:none}
+.em-more summary::after{content:"+";color:var(--muted);font-size:1.25rem;font-weight:400}
+.em-more[open] summary::after{content:"−"}
+.em-more ul{margin:0 0 16px;padding-left:18px;font-size:.875rem;color:var(--muted);line-height:1.6}
+.em-more li{margin-bottom:6px}
+.em-example{padding-bottom:12px;font-size:.875rem}
+.em-example p{color:var(--muted);margin-bottom:10px}
+.em-label{font-size:.75rem;font-weight:650;letter-spacing:.08em;text-transform:uppercase;margin:20px 0 8px;color:var(--text)}
+.em-math{display:flex;flex-direction:column;gap:4px;margin:0 0 12px;padding:10px 14px;background:var(--tint);border-radius:8px;font-family:Georgia,serif;font-size:1.125rem;color:var(--accent);font-variant-numeric:tabular-nums}
+[data-theme=dark] .em-math{color:#9bcca9}
+.em-places h2{margin-bottom:16px}
+.em-places ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:4px 24px}
+.em-places li{padding:10px 0;border-top:1px solid var(--line);font-size:.9375rem}
+.em-reminder{border:1px dashed var(--line);border-radius:12px;padding:28px 30px;background:var(--tint);margin-bottom:20px}
+.em-lines{display:flex;flex-wrap:wrap;gap:6px 24px;font-size:1.25rem;font-weight:600;letter-spacing:-.02em;margin-bottom:14px}
+.em-reminder p:last-child{margin-bottom:0}
+.em-entry{margin-top:14px;border-style:dashed}
+.em-entry .topic-symbol svg{width:30px;height:30px}
+@media(max-width:1190px){.em-grid{grid-template-columns:1fr}.em-card{padding:22px}}
+@media(max-width:620px){.em-intro{font-size:1rem}.em-reminder{padding:22px}.em-lines{font-size:1.125rem;flex-direction:column}}

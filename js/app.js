@@ -8,6 +8,7 @@ import { app, $, $$, esc, time, seconds, option, heading, statsMarkup } from './
 import { selectionPanelMarkup, bindSelectionPanel, editorMarkup, bindEditor } from './views/selectionPanel.js';
 import { numberEditorMarkup, bindNumberEditor } from './views/numberEditor.js';
 import { performance as factPerformance, factDetail } from './views/performance.js';
+import { everydayMath, everydayCardMarkup } from './views/everydayMath.js';
 import { startSession, finishSession, sessionActive } from './practice.js';
 
 const TOPIC = 'foundations';
@@ -62,6 +63,7 @@ function home() {
     ${statsMarkup(aggregate())}
     <div class="section-title"><h2>Your practice space</h2><span>01 topic · 09 skills</span></div>
     <a class="topic-card" href="#skills"><div class="topic-symbol">÷</div><div><span class="eyebrow">NUMBER FUNDAMENTALS</span><h2>HCF &amp; LCM</h2><p>Start with the foundations: multiplication, division, factors and multiples.</p><span class="text-link">Explore 9 foundational drills</span></div></a>
+    ${everydayCardMarkup()}
     ${storageAvailable ? '' : '<p role="status">Browser storage is unavailable. Progress will last only for this visit.</p>'}`;
   $('#quick').onclick = () => {
     if (start(last.id)) location.hash = 'skills';
@@ -252,6 +254,7 @@ function route() {
   const [page, id] = location.hash.slice(1).split('/');
   const pages = {
     skills: skillList,
+    everyday: everydayMath,
     settings: () => settingsPage(id),
     history: activity,
     summary: () => summary(lastSummary),
