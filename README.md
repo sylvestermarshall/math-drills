@@ -1,6 +1,6 @@
 # Math Drills — Phase 1
 
-A buildless, browser-based mathematics practice app. All questions are generated locally. No API, account, backend, external fonts, or runtime dependencies.
+A buildless, browser-based mathematics practice app. All questions are generated locally. No backend, external fonts or runtime dependencies. An account is only needed for the optional sync.
 
 ## Run locally
 
@@ -22,7 +22,7 @@ npm test
 
 ## GitHub Pages
 
-Commit these files to a GitHub repository. In Settings → Pages, deploy from the branch and root folder containing index.html. No build step is needed; all asset paths are relative. The live app is hosted at https://sylvestermarshall.github.io/math-drills/. Updates pushed to the main branch are published by GitHub Pages. Open the same link on a phone, tablet, or laptop; no local server is needed for the hosted version. Practice data stays in each browser and does not sync between devices.
+Commit these files to a GitHub repository. In Settings → Pages, deploy from the branch and root folder containing index.html. No build step is needed; all asset paths are relative. The live app is hosted at https://sylvestermarshall.github.io/math-drills/. Updates pushed to the main branch are published by GitHub Pages. Open the same link on a phone, tablet, or laptop; no local server is needed for the hosted version. Practice data is stored in each browser, and can be synced between devices (see Sync).
 
 ## Phase 1 scope
 
@@ -68,6 +68,12 @@ Each fact (`mul:9x17`) keeps separate statistics for every exercise and combines
 Everything lives under `math-drills-v1` in localStorage, specific to the browser and origin. Changing port, clearing browser data or private browsing can affect it. Existing data from the earlier version is kept, and its multiplication, division, factor pair and finding multiples answers are imported into fact statistics once. Old records did not distinguish a reveal from a wrong answer, so imported reveals count as wrong answers.
 
 Per fact and exercise, history is limited to the last 10 attempts and 30 correct response times. Sessions store totals, and missed questions for the last 30 sessions.
+
+## Sync
+
+Optional. Open **Sync** (footer or Activity) and paste a GitHub token with only the `gist` permission, once per device. Data goes to a private gist of its own, in `math-drills.json`; the app never reads or changes another gist, or another app's saved key.
+
+Each device reads and combines before saving, so history from both is kept (`js/sync/merge.js`, a three-way merge against the last agreed copy). Totals add up, histories are joined, and for settings the newest change wins. Saves are batched, at most one a minute, then read back. A gist file that cannot be read is never overwritten. Syncing waits while a question or form is on screen. New saved fields need a rule in `merge.js` if both devices can add to them.
 
 ## Keyboard
 

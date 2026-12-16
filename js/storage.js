@@ -41,13 +41,36 @@ export function load() {
 
 export const data = load();
 
-export function save() {
+const listeners = [];
+export const onSave = fn => listeners.push(fn);
+
+function store() {
   try {
     localStorage.setItem(KEY, JSON.stringify(data));
     storageAvailable = true;
   } catch {
     storageAvailable = false;
   }
+  return storageAvailable;
+}
+
+export function save() {
+  data.changedAt = Date.now();
+  store();
+  listeners.forEach(fn => fn());
+}
+
+// Puts a synced copy in place of the data in memory, without counting as a change made here.
+export function replaceData(next, persist = true) {
+  const before = { ...data };
+  Object.assign(data, blank(), next);
+  data.factorLearn.settings = normaliseFactorSettings(data.factorLearn.settings);
+  data.mastery = { ...emptyMastery(), ...data.mastery };
+  data.factorLearn = { ...emptyFactorLearn(), ...data.factorLearn };
+  data.concepts = normaliseConcepts(data.concepts);
+  if (!persist || store()) return true;
+  Object.assign(data, before);
+  return false;
 }
 
 if (importHistory(data) && data.sessions.length) save();

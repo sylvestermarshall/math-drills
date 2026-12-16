@@ -20,6 +20,7 @@ import { allFamilies, famLabel } from './mastery/families.js';
 import { famStatus, relStatus, localDate } from './mastery/model.js';
 import { isExcluded } from './mastery/prefs.js';
 import { startSession, eligibleFacts, finishSession, sessionActive } from './practice.js';
+import { syncPage, startSync } from './sync/index.js';
 import { learnPage, leaveLearn, conceptsHomeCard } from './views/concepts.js';
 
 const TOPIC = 'foundations';
@@ -319,9 +320,9 @@ function summary(s) {
 }
 
 function activity() {
-  app.innerHTML = `${heading('YOUR ACTIVITY', 'Consistency, over time.', 'Your practice stays in this browser, on this device.')}
+  app.innerHTML = `${heading('YOUR ACTIVITY', 'Consistency, over time.', 'Everything you have practised.')}
     ${statsMarkup(aggregate())}
-    <div class="list-actions"><a class="button" href="#facts">Fact performance</a></div>
+    <div class="list-actions"><a class="button" href="#facts">Fact performance</a><a class="button" href="#sync">Sync</a></div>
     <section class="panel"><h2>By skill</h2><div class="skill-stats">${skills.map(s => {
       const a = aggregate(s.id);
       return `<a href="#settings/${s.id}"><span>${s.name}<small>${a.sessions} sessions · ${a.attempts} questions</small></span><strong>${a.attempts ? `${a.accuracy}%` : '—'}</strong></a>`;
@@ -351,6 +352,7 @@ function route() {
     factors: () => factorsPage(id, sub, { startTest: nums => (nums ? start('all-factors', { questions: testQuestions(nums, nums.length) }) : start('all-factors')) }),
     settings: () => settingsPage(id),
     history: activity,
+    sync: syncPage,
     summary: () => summary(lastSummary),
     facts: factPerformance,
     fact: () => factDetail(decodeURIComponent(id || ''))
@@ -361,3 +363,4 @@ function route() {
 
 window.addEventListener('hashchange', route);
 route();
+startSync();

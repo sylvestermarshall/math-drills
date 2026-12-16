@@ -477,3 +477,10 @@ button.cl-lnk:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 }
 .cl-stats strong small{display:inline}
 @media(max-width:460px){nav{gap:11px;font-size:.8125rem}.topbar{padding:0 14px}.brand{gap:6px;font-size:.9375rem}}
+
+/* Sync */
+#sync-status{color:inherit}
+.sync-warning{color:#b3261e;font-weight:600}
+#sync-form label{display:block;margin:.8rem 0}
+#sync-form input{display:block;width:100%;max-width:28rem}
+#sync-form{margin-bottom:1.25rem}
